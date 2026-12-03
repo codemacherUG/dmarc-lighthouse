@@ -29,6 +29,7 @@
 - Added automatic daily DNS and transport checks for domains found in saved DMARC reports. Existing recent checks are reused, and failures are logged and reported.
 - Added a per-domain info button in the domain health list to open DNS history, including event dates and before/after values. The history is also available from the DNS check view.
 - Refined report correlations to reflect the latest DNS drift and the latest DMARC report, avoiding stale alerts when the fail rate has recovered.
+- Updated vulnerable dependencies: `tar` to 8.1.0 (symlink escapes from the extraction directory, extraction deadlocks, and memory exhaustion in the GeoLite2 archive extraction; enforced for the whole dependency tree via override) and the build-time dependency `cross-spawn` to 7.1.2 (`GHSA-ghv9-86vm-4v8m`).
 - Updated vulnerable transitive dependencies: `fast-xml-parser` to 5.12.1 (`CVE-2026-126066`), `minimatch` to 11.0.8 (`CVE-2026-118764`), `http-cache-semantics` to 4.3.0, and `source-map-js` to 1.2.2; overrode `global-agent` to `^4.1.6` to remove vulnerable `roarr` / `sprintf-js`.
 
 ### Deutsch
@@ -58,6 +59,7 @@
 - DNS- und Transport-Checks laufen automatisch täglich für Domains aus gespeicherten DMARC-Reports. Kürzlich geprüfte Domains werden übersprungen; Fehler werden protokolliert und gemeldet.
 - Ein Info-Button an jeder Domain in der Domain-Ampel öffnet die DNS-History mit Änderungsdatum sowie Vorher-/Nachher-Werten. Die Historie bleibt auch in der DNS-Check-Ansicht verfügbar.
 - Korrelationen berücksichtigen jetzt den letzten DNS-Drift und den neuesten DMARC-Report. So werden überholte Hinweise ausgeblendet, wenn sich die Fail-Rate inzwischen erholt hat.
+- Verwundbare Abhängigkeiten aktualisiert: `tar` auf 8.1.0 (Symlink-Ausbrüche aus dem Zielverzeichnis, Hänger beim Entpacken und Speichererschöpfung beim Entpacken der GeoLite2-Archive; per Override für den gesamten Abhängigkeitsbaum erzwungen) und die Build-Abhängigkeit `cross-spawn` auf 7.1.2 (`GHSA-ghv9-86vm-4v8m`).
 - Verwundbare transitive Abhängigkeiten aktualisiert: `fast-xml-parser` auf 5.12.1 (`CVE-2026-126066`), `minimatch` auf 11.0.8 (`CVE-2026-118764`), `http-cache-semantics` auf 4.3.0 und `source-map-js` auf 1.2.2; `global-agent` auf `^4.1.6` angehoben, um verwundbares `roarr` / `sprintf-js` zu entfernen.
 
 ![DNS-History mit Änderungsereignissen und Vorher-/Nachher-Werten](docs/screenshots/de/dns-history.png)

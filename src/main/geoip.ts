@@ -224,7 +224,6 @@ async function downloadAndExtractEdition(
   await tarExtract({
     file: archivePath,
     cwd: workDir,
-    gzip: true,
     // Reject path traversal / absolute paths from a compromised archive.
     filter: (p: string) => !p.includes('..') && !p.startsWith('/') && !p.includes('\\')
   })

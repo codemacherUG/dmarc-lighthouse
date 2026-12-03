@@ -44,7 +44,7 @@
     "leaflet": "^1.9.4",
     "mailparser": "^3.9.32",
     "maxmind": "^5.0.7",
-    "tar": "^7.5.22"
+    "tar": "^8.1.0"
   },
   "devDependencies": {
     "@electron-toolkit/eslint-config-prettier": "^3.0.0",
@@ -89,7 +89,8 @@
     },
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.8"
-    }
+    },
+    "tar": "$tar"
   },
   "allowScripts": {
     "electron": true
