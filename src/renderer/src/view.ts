@@ -20,6 +20,7 @@ import {
 } from '../../shared/mailbox-ip'
 import {
   appendScannerNoiseEntries,
+  collectScannerNoiseIps as collectScannerNoiseIpsFrom,
   DEFAULT_SCANNER_NOISE_HOSTS,
   matchesScannerNoise,
   parseScannerNoiseHosts,
@@ -1104,62 +1105,80 @@ function scannerNoiseMatchers(): ReturnType<typeof parseScannerNoiseHosts> {
 }
 
 function collectScannerNoiseIps(): Set<string> {
-  const matchers = scannerNoiseMatchers()
-  const set = new Set<string>()
-  const consider = (ip: string): void => {
-    if (!ip || set.has(ip)) return
-    const info = state.ipLabelCache.get(ip)
-    if (matchesScannerNoise(ip, info?.ptr, matchers)) set.add(ip)
-  }
-  for (const [ip] of state.ipLabelCache) consider(ip)
-  if (state.fullResult) {
-    for (const report of state.fullResult.reports) {
-      for (const rec of report.records) consider(rec.sourceIp)
+  function* candidateIps(): Generator<string> {
+    yield* state.ipLabelCache.keys()
+    for (const report of state.fullResult?.reports ?? []) {
+      for (const rec of report.records) yield rec.sourceIp
     }
   }
-  return set
+  return collectScannerNoiseIpsFrom(
+    candidateIps(),
+    (ip) => state.ipLabelCache.get(ip)?.ptr,
+    scannerNoiseMatchers()
+  )
 }
 
+/** IPs resolved per IPC round-trip. */
+const IP_ENRICH_BATCH_SIZE = 40
+/** While noise batches keep arriving faster than this, hold back the full re-filter. */
+const IP_ENRICH_REFILTER_INTERVAL_MS = 1000
+
 async function enrichIpLabels(ips: string[]): Promise<void> {
-  // When the mailbox-noise filter is on, resolve those candidates first (up to 40).
-  const missing = ips.filter((ip) => !state.ipLabelCache.has(ip)).slice(0, 40)
-  if (!missing.length) return
+  const startedAt = performance.now()
+  let resolvedAny = false
+  let needsRefilter = false
   try {
-    const infos = await window.api.resolveIps(missing)
-    const matchers = scannerNoiseMatchers()
-    const mailboxProviders = enabledMailboxNoiseProviders()
-    let foundMailbox = false
-    let foundScannerNoise = false
-    for (const info of infos) {
-      state.ipLabelCache.set(info.ip, info)
-      ipSearchTextCache.delete(info.ip)
-      if (isMailboxIpInfo(info, mailboxProviders)) foundMailbox = true
-      if (isScannerNoiseIpInfo(info, matchers)) foundScannerNoise = true
-    }
-    // Re-filter once noise IPs are known so KPIs/charts/problem sources update together.
-    if (foundScannerNoise || (foundMailbox && filterHideMailboxNoiseEl.checked)) {
-      applyView()
-      renderNewSendingSourcesBanner(state.fullResult)
-      return
-    }
-    if (state.viewResult) {
-      renderIpTable(state.viewResult.dashboard.bySourceIp)
-      renderProblemSources(state.viewResult.dashboard.problemSources ?? [])
-      renderIpMap(state.viewResult.dashboard.bySourceIp)
-    }
-    refreshNewSourceIpMetadata()
-    // Refresh open record details so geo/ASN/DNSBL appear once enrichment lands.
-    if (state.selectedReportId && state.viewResult) {
-      const selected =
-        state.viewResult.reports.find((r) => r.reportId === state.selectedReportId) ?? null
-      if (selected) renderDetail(selected)
-    }
-    if (state.selectedDetailIp && ipDetailDialog.open) {
-      renderIpDetailBody(state.selectedDetailIp)
-      syncIpDetailNoiseButton()
+    // A batch that reveals noise IPs is followed by the next one. Re-filtering after every
+    // batch rebuilt the whole dashboard a dozen times on startup, so batches answered quickly
+    // (enrichment cache) are bundled into one re-filter; slow lookups still update once per
+    // interval, and the re-filter itself then continues with the remaining IPs.
+    for (;;) {
+      // When the mailbox-noise filter is on, those candidates come first in `ips`.
+      const missing = ips.filter((ip) => !state.ipLabelCache.has(ip)).slice(0, IP_ENRICH_BATCH_SIZE)
+      if (!missing.length) break
+      const infos = await window.api.resolveIps(missing)
+      const matchers = scannerNoiseMatchers()
+      const mailboxProviders = enabledMailboxNoiseProviders()
+      let foundMailbox = false
+      let foundScannerNoise = false
+      for (const info of infos) {
+        state.ipLabelCache.set(info.ip, info)
+        ipSearchTextCache.delete(info.ip)
+        if (isMailboxIpInfo(info, mailboxProviders)) foundMailbox = true
+        if (isScannerNoiseIpInfo(info, matchers)) foundScannerNoise = true
+      }
+      resolvedAny = true
+      if (!foundScannerNoise && !(foundMailbox && filterHideMailboxNoiseEl.checked)) break
+      needsRefilter = true
+      if (performance.now() - startedAt >= IP_ENRICH_REFILTER_INTERVAL_MS) break
+      // Never spin on a batch the resolver did not answer.
+      if (!missing.some((ip) => state.ipLabelCache.has(ip))) break
     }
   } catch {
     // Enrichment ist optional.
+  }
+  if (!resolvedAny) return
+  // Re-filter once noise IPs are known so KPIs/charts/problem sources update together.
+  if (needsRefilter) {
+    applyView()
+    renderNewSendingSourcesBanner(state.fullResult)
+    return
+  }
+  if (state.viewResult) {
+    renderIpTable(state.viewResult.dashboard.bySourceIp)
+    renderProblemSources(state.viewResult.dashboard.problemSources ?? [])
+    renderIpMap(state.viewResult.dashboard.bySourceIp)
+  }
+  refreshNewSourceIpMetadata()
+  // Refresh open record details so geo/ASN/DNSBL appear once enrichment lands.
+  if (state.selectedReportId && state.viewResult) {
+    const selected =
+      state.viewResult.reports.find((r) => r.reportId === state.selectedReportId) ?? null
+    if (selected) renderDetail(selected)
+  }
+  if (state.selectedDetailIp && ipDetailDialog.open) {
+    renderIpDetailBody(state.selectedDetailIp)
+    syncIpDetailNoiseButton()
   }
 }
 

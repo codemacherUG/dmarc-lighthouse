@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   appendScannerNoiseEntries,
   appendScannerNoiseEntry,
   DEFAULT_SCANNER_NOISE_HOSTS,
+  collectScannerNoiseIps,
   hostHasDomainSuffix,
   hostMatchesScannerNoise,
   ipMatchesScannerNoise,
@@ -135,5 +136,36 @@ describe('appendScannerNoiseEntry', () => {
         '203.0.113.5'
       ])
     ).toBe('cloud-sec-av.com\nppe-hosted.com\n203.0.113.5')
+  })
+})
+
+describe('collectScannerNoiseIps', () => {
+  const matchers = parseScannerNoiseHosts('cloud-sec-av.com\n203.0.113.5')
+  const ptrs = new Map([
+    ['198.51.100.1', 'mail.eu.cloud-sec-av.com'],
+    ['198.51.100.2', 'ec2.amazonaws.com']
+  ])
+
+  it('collects IPs listed directly or by PTR suffix', () => {
+    const noise = collectScannerNoiseIps(
+      ['198.51.100.1', '198.51.100.2', '203.0.113.5', '192.0.2.9', ''],
+      (ip) => ptrs.get(ip),
+      matchers
+    )
+    expect([...noise].sort()).toEqual(['198.51.100.1', '203.0.113.5'])
+  })
+
+  it('evaluates each distinct IP once, however often records repeat it', () => {
+    // Regression: the dashboard passes every record of every report on each render;
+    // re-matching non-noise IPs per record froze the UI with long noise lists.
+    const ptrOf = vi.fn((ip: string) => ptrs.get(ip))
+    const ips = Array.from({ length: 5000 }, (_, i) => `198.51.100.${(i % 2) + 1}`)
+    const noise = collectScannerNoiseIps(ips, ptrOf, matchers)
+    expect([...noise]).toEqual(['198.51.100.1'])
+    expect(ptrOf).toHaveBeenCalledTimes(2)
+  })
+
+  it('returns nothing without matchers', () => {
+    expect(collectScannerNoiseIps(['198.51.100.1'], (ip) => ptrs.get(ip), []).size).toBe(0)
   })
 })

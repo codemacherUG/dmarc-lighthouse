@@ -33,17 +33,17 @@ function normalizeIpLiteral(value: string): string | null {
   return s.toLowerCase()
 }
 
+/** Label-boundary suffix test on already normalized (trimmed, lower-case, no trailing dot) values. */
+function normalizedHostHasSuffix(h: string, s: string): boolean {
+  return h === s || (h.length > s.length && h.endsWith(s) && h[h.length - s.length - 1] === '.')
+}
+
 /** DNS-label suffix: `cloud-sec-av.com` matches subdomains, not `notcloud-sec-av.com`. */
 export function hostHasDomainSuffix(host: string, suffix: string): boolean {
   const h = normalizeHost(host)
   const s = normalizeHost(suffix)
   if (!h || !s || !s.includes('.')) return false
-  if (h === s) return true
-  const hostLabels = h.split('.')
-  const suffixLabels = s.split('.')
-  if (suffixLabels.length > hostLabels.length) return false
-  const start = hostLabels.length - suffixLabels.length
-  return suffixLabels.every((label, i) => hostLabels[start + i] === label)
+  return normalizedHostHasSuffix(h, s)
 }
 
 function parseRegexLiteral(line: string): RegExp | null {
@@ -120,7 +120,8 @@ export function hostMatchesScannerNoise(
   const h = normalizeHost(host)
   for (const matcher of matchers) {
     if (matcher.kind === 'suffix') {
-      if (hostHasDomainSuffix(h, matcher.value)) return true
+      // Matcher values are normalized at parse time — skip re-normalizing per comparison.
+      if (normalizedHostHasSuffix(h, matcher.value)) return true
     } else if (matcher.kind === 'regex' && matcher.value.test(h)) {
       return true
     }
@@ -144,6 +145,26 @@ export function matchesScannerNoise(
   matchers: readonly ScannerNoiseMatcher[]
 ): boolean {
   return ipMatchesScannerNoise(ip, matchers) || hostMatchesScannerNoise(ptr, matchers)
+}
+
+/**
+ * Source IPs that are scanner noise. Each distinct IP is evaluated once, however often
+ * it repeats in `ips` — callers pass every record of every report on each dashboard render.
+ */
+export function collectScannerNoiseIps(
+  ips: Iterable<string>,
+  ptrOf: (ip: string) => string | null | undefined,
+  matchers: readonly ScannerNoiseMatcher[]
+): Set<string> {
+  const noise = new Set<string>()
+  if (matchers.length === 0) return noise
+  const checked = new Set<string>()
+  for (const ip of ips) {
+    if (!ip || checked.has(ip)) continue
+    checked.add(ip)
+    if (matchesScannerNoise(ip, ptrOf(ip), matchers)) noise.add(ip)
+  }
+  return noise
 }
 
 /**
