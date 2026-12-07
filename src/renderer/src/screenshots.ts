@@ -3,6 +3,7 @@ import {
   buildDemoEmailInspect,
   buildDemoSettings,
   DEMO_ROLLOUT_DNS,
+  DEMO_MX_PROBE,
   DEMO_TRANSPORT
 } from '../../shared/demo-data'
 import { t, type AppLocale } from '../../shared/i18n'
@@ -23,6 +24,7 @@ import {
   dnsDialog,
   dnsDomainEl,
   dnsResultEl,
+  dnsTransportEl,
   diagnosisDialog,
   domainDkimDialog,
   emailInspectDialog,
@@ -36,7 +38,7 @@ import {
 import { renderDnsHistory } from './dns-history-view'
 import { openEmailInspect, seedEmailInspect } from './email-inspect-ui'
 import { openRollout, seedRolloutDns } from './rollout-ui'
-import { renderTransportSecurity } from './transport-view'
+import { mxProbeResultHtml, renderTransportSecurity } from './transport-view'
 import { applySettings, fillGlobalForm, openSettings, showSettingsTab } from './settings-ui'
 import { clearDrill, state } from './state'
 import { applyTheme } from './theme'
@@ -306,6 +308,8 @@ export function installScreenshotApi(): void {
       fillDnsDemo()
       dnsResultEl.classList.remove('hidden')
       renderTransportSecurity(DEMO_TRANSPORT)
+      const probeEl = dnsTransportEl.querySelector<HTMLElement>('[data-mx-probe-result]')
+      if (probeEl) probeEl.innerHTML = mxProbeResultHtml(DEMO_MX_PROBE)
       dnsDialog.showModal()
     },
     closeDns(): void {

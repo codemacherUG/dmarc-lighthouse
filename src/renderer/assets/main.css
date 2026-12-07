@@ -4530,6 +4530,46 @@ html[data-theme='dark'] .ip-map .leaflet-tile-pane {
   color: var(--muted);
 }
 
+.report-auth-fix {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-panel);
+}
+
+.report-auth-row {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.report-auth-row code {
+  word-break: break-all;
+  user-select: all;
+}
+
+.report-auth-row .dns-quick-action {
+  margin-left: 0;
+}
+
+.mx-probe-result {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.mx-probe-result:empty {
+  display: none;
+}
+
+.mx-probe-result p {
+  margin: 0;
+}
+
 .transport-reason.warn {
   color: var(--tint-warn-ink);
   font-weight: 650;

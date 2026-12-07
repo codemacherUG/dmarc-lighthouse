@@ -2,6 +2,7 @@ import { generateKeyPairSync } from 'crypto'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ancestorZones,
+  checkReportAuthorization,
   discoverDmarcRecords,
   inspectDkimRecord,
   normalizeDkimSelector,
@@ -12,7 +13,7 @@ import {
   resolveTxtRecords
 } from '../src/main/dnscheck'
 import { selectorsForDnsCheck } from '../src/shared/dkim-selector'
-import { resolveMxReliable } from '../src/main/dns-env'
+import { resolveMxReliable, resolveTxtReliable } from '../src/main/dns-env'
 
 vi.mock('../src/main/dns-env', async () => {
   const actual = await vi.importActual<typeof import('../src/main/dns-env')>('../src/main/dns-env')
@@ -250,6 +251,49 @@ describe('discoverDmarcRecords', () => {
     const result = await discoverDmarcRecords('mail.foo.example.com', null)
     expect(result.records).toEqual([])
     expect(result.zone).toBe('mail.foo.example.com')
+  })
+})
+
+describe('checkReportAuthorization', () => {
+  it('checks only destinations outside the organizational domain', async () => {
+    txtByZone = new Map()
+    txtByHost = new Map([['example.com._report._dmarc.vendor.net', 'v=DMARC1']])
+    const checks = await checkReportAuthorization(
+      'example.com',
+      'mailto:a@example.com,mailto:b@vendor.net',
+      'mailto:c@missing.org'
+    )
+    expect(checks).toEqual([
+      {
+        host: 'vendor.net',
+        tags: ['rua'],
+        queryName: 'example.com._report._dmarc.vendor.net',
+        authorized: true,
+        record: 'v=DMARC1'
+      },
+      {
+        host: 'missing.org',
+        tags: ['ruf'],
+        queryName: 'example.com._report._dmarc.missing.org',
+        authorized: false
+      }
+    ])
+  })
+
+  it('does not accept an unrelated TXT record as authorization', async () => {
+    txtByHost = new Map([['example.com._report._dmarc.vendor.net', 'v=spf1 -all']])
+    const [check] = await checkReportAuthorization('example.com', 'mailto:b@vendor.net', null)
+    expect(check.authorized).toBe(false)
+  })
+
+  it('leaves the result open when the lookup itself fails', async () => {
+    txtByHost = new Map()
+    vi.mocked(resolveTxtReliable).mockRejectedValueOnce(
+      Object.assign(new Error('queryTxt ESERVFAIL'), { code: 'ESERVFAIL' })
+    )
+    const [check] = await checkReportAuthorization('example.com', 'mailto:b@vendor.net', null)
+    expect(check.authorized).toBeNull()
+    expect(check.error).toContain('ESERVFAIL')
   })
 })
 

@@ -11,6 +11,7 @@ import type {
   ReportRow,
   SerializedRecord,
   SettingsPublic,
+  MxTlsProbeResult,
   TransportSecurityResult
 } from './types'
 
@@ -491,4 +492,55 @@ export function buildDemoEmailInspect(): EmailInspectResult {
       return hop
     })
   }
+}
+
+/** Live MX test for the DNS screenshot: one healthy host, one with a certificate about to expire. */
+export const DEMO_MX_PROBE: MxTlsProbeResult = {
+  domain: 'example.com',
+  mtaStsMode: 'enforce',
+  hosts: [
+    {
+      host: 'mx1.example.net',
+      preference: 10,
+      address: '192.0.2.10',
+      connected: true,
+      starttls: true,
+      tlsVersion: 'TLSv1.3',
+      cipher: 'TLS_AES_256_GCM_SHA384',
+      cert: {
+        subject: 'mx1.example.net',
+        issuer: 'Example CA R3',
+        validFrom: '2026-11-29T00:00:00.000Z',
+        validTo: '2027-02-27T23:59:59.000Z',
+        daysLeft: 82,
+        hostMatch: true,
+        trusted: true
+      },
+      dane: { records: 1, matched: true, dnssecValidated: true },
+      status: 'ok',
+      reasons: [{ key: 'mxProbe.reason.daneMatch', level: 'ok' }]
+    },
+    {
+      host: 'mx2.example.net',
+      preference: 20,
+      address: '192.0.2.20',
+      connected: true,
+      starttls: true,
+      tlsVersion: 'TLSv1.2',
+      cipher: 'ECDHE-RSA-AES256-GCM-SHA384',
+      cert: {
+        subject: 'mx2.example.net',
+        issuer: 'Example CA R3',
+        validFrom: '2026-09-16T00:00:00.000Z',
+        validTo: '2026-12-15T23:59:59.000Z',
+        daysLeft: 8,
+        hostMatch: true,
+        trusted: true
+      },
+      status: 'warn',
+      reasons: [{ key: 'mxProbe.reason.certExpiresSoon', level: 'warn' }]
+    }
+  ],
+  unreachable: false,
+  checkedAt: '2026-12-07T08:00:00.000Z'
 }

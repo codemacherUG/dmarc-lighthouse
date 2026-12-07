@@ -608,6 +608,18 @@ export interface DnssecCheckResult {
   error?: string
 }
 
+/** One external `rua=`/`ruf=` destination and its `_report._dmarc` authorization record. */
+export interface DmarcReportAuthCheck {
+  host: string
+  tags: Array<'rua' | 'ruf'>
+  /** TXT name that was queried: `<policy domain>._report._dmarc.<host>`. */
+  queryName: string
+  /** True when a `v=DMARC1` record answers; null when the lookup itself failed. */
+  authorized: boolean | null
+  record?: string
+  error?: string
+}
+
 export interface DnsCheckResult {
   domain: string
   dmarc: {
@@ -626,6 +638,12 @@ export interface DnsCheckResult {
     np?: string | null
     /** `psd=y` — this record applies to a public suffix domain. */
     psd?: boolean
+    /**
+     * External report destinations from `rua=`/`ruf=` and whether each one authorizes
+     * this domain (RFC 7489 §7.1). Empty when all destinations are in the own
+     * organizational domain; absent on older cached results.
+     */
+    reportAuth?: DmarcReportAuthCheck[]
     error?: string
   }
   spf: {
@@ -802,6 +820,54 @@ export interface TransportSecurityResult {
   status: TransportSecurityStatus
   reasons: TransportReason[]
   checkedAt: string
+}
+
+/** Certificate an MX host presented after STARTTLS. */
+export interface MxTlsCertInfo {
+  /** Common name, or the first DNS name when the subject has none. */
+  subject: string
+  issuer: string
+  validFrom: string
+  validTo: string
+  /** Whole days until `validTo`; negative once expired. */
+  daysLeft: number
+  /** Certificate names cover the MX host name. */
+  hostMatch: boolean
+  /** Chain leads to a root in the local trust store (name and expiry are judged separately). */
+  trusted: boolean
+  trustError?: string
+}
+
+/** Live SMTP session against one MX host: connect, EHLO, STARTTLS, TLS handshake. */
+export interface MxTlsProbe {
+  host: string
+  preference: number
+  /** Address that answered on port 25. */
+  address?: string
+  /** True once the TCP connection to port 25 was up. */
+  connected: boolean
+  /** Whether the server offers STARTTLS; null when the session ended before EHLO was answered. */
+  starttls: boolean | null
+  tlsVersion?: string
+  cipher?: string
+  cert?: MxTlsCertInfo
+  /** TLSA records of the host compared with the presented chain; absent without TLSA. */
+  dane?: { records: number; matched: boolean; dnssecValidated: boolean }
+  error?: string
+  status: TransportSecurityStatus
+  reasons: TransportReason[]
+}
+
+/** On-demand live test of all MX hosts of a domain; not stored in the DNS history. */
+export interface MxTlsProbeResult {
+  domain: string
+  /** Mode of the published MTA-STS policy, null without a usable policy. */
+  mtaStsMode: MtaStsPolicy['mode']
+  hosts: MxTlsProbe[]
+  /** No host accepted a connection, which usually means outbound port 25 is blocked locally. */
+  unreachable: boolean
+  checkedAt: string
+  error?: string
 }
 
 /** Traffic-light for a single email inspection finding. */

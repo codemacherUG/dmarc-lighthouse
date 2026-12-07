@@ -750,6 +750,7 @@ export const de = {
   'health.reason.dkimMissing': 'DKIM-Selektor fehlt im DNS',
   'health.dkimMissingInDns': 'fehlt im DNS',
   'health.dkimUnverified': 'Unbestätigt – wird nicht geprüft',
+  'health.reason.reportAuthMissing': 'Externes Report-Ziel (rua) nicht autorisiert',
   'health.reason.policyWeak': 'Policy nicht quarantine/reject',
   'health.reason.ok': 'Policy und Gesundheitsrate in Ordnung',
   'health.status.ok': 'OK',
@@ -1072,6 +1073,16 @@ export const de = {
   'dns.needDomain': 'Bitte eine Domain eingeben.',
   'dns.checking': 'Prüfe DNS für {domain}…',
   'dns.dmarcFound': 'DMARC: p={policy} · rua={rua} · ruf={ruf}',
+  'dns.reportAuthOk': 'Externes Report-Ziel {host} ({tags}): autorisiert',
+  'dns.reportAuthMissing':
+    'Externes Report-Ziel {host} ({tags}): nicht autorisiert — TXT „v=DMARC1“ unter {name} fehlt. Empfänger, die das prüfen (RFC 7489 §7.1), senden dorthin keine Reports; andere liefern trotzdem.',
+  'dns.reportAuthFix':
+    'Beheben: in der DNS-Zone von {host} einen der beiden TXT-Records mit dem Wert unten anlegen.',
+  'dns.reportAuthFixName': 'Nur diese Domain',
+  'dns.reportAuthFixWildcard': 'Alle Domains (Wildcard)',
+  'dns.reportAuthFixValue': 'Wert (TXT)',
+  'dns.reportAuthError':
+    'Externes Report-Ziel {host} ({tags}): Autorisierung nicht prüfbar ({message})',
   'dns.dmarcMissing': 'DMARC: nicht gefunden',
   'dns.spfFound': 'SPF: {record}',
   'dns.spfMissing': 'SPF: nicht gefunden',
@@ -1154,6 +1165,36 @@ export const de = {
     'Nur ein Teil der MX-Hosts hat TLSA-Records — DANE greift nur teilweise.',
   'transport.reason.noDane': 'Kein DANE/TLSA vorhanden (optional, sinnvoll bei signierter Zone).',
   'transport.reason.noMx': 'Keine MX-Records — die Domain empfängt keine Mail.',
+  'transport.mxProbe': 'MX-Live-Test',
+  'transport.mxProbeIntro':
+    'Verbindet sich mit jedem MX-Server auf Port 25 und prüft STARTTLS und Zertifikat. Es wird keine Mail gesendet.',
+  'transport.mxProbeRun': 'MX-Server testen',
+  'transport.mxProbeRunning': 'Verbinde mit den MX-Servern von {domain}…',
+  'transport.mxProbeError': 'MX-Test fehlgeschlagen: {message}',
+  'transport.mxProbeCert':
+    'Zertifikat {subject} (Aussteller {issuer}), gültig bis {date} ({days} Tage)',
+  'transport.mxProbeUnreachable':
+    'Kein MX-Server war auf Port 25 erreichbar. Viele Internetanschlüsse und Firmennetze sperren ausgehende Verbindungen auf Port 25 — über die Server sagt das dann nichts aus. Test aus einem anderen Netz wiederholen.',
+  'mxProbe.reason.ok': 'STARTTLS funktioniert, das Zertifikat ist gültig und passt zum Hostnamen.',
+  'mxProbe.reason.connectFailed': 'Keine Verbindung auf Port 25 — nicht prüfbar.',
+  'mxProbe.reason.smtpFailed':
+    'Der Server hat die SMTP-Sitzung vor STARTTLS beendet oder abgelehnt — nicht prüfbar.',
+  'mxProbe.reason.noStarttls':
+    'Der Server bietet kein STARTTLS an — Mail wird unverschlüsselt übertragen.',
+  'mxProbe.reason.handshakeFailed': 'STARTTLS wird angeboten, der TLS-Handshake schlägt aber fehl.',
+  'mxProbe.reason.oldTls': 'Veraltete TLS-Version — TLS 1.2 oder neuer verwenden.',
+  'mxProbe.reason.certExpired': 'Das Zertifikat ist abgelaufen.',
+  'mxProbe.reason.certExpiresSoon': 'Das Zertifikat läuft in weniger als 14 Tagen ab.',
+  'mxProbe.reason.certUntrusted':
+    'Die Zertifikatskette führt zu keiner öffentlich vertrauten Zertifizierungsstelle.',
+  'mxProbe.reason.certNameMismatch': 'Das Zertifikat ist nicht auf den MX-Hostnamen ausgestellt.',
+  'mxProbe.reason.mtaStsBlocks':
+    'MTA-STS steht auf enforce: Absender verweigern mit diesem Zertifikat die Zustellung.',
+  'mxProbe.reason.daneMatch': 'Das Zertifikat passt zu einem TLSA-Record (DANE).',
+  'mxProbe.reason.daneMatchUnsigned':
+    'Das Zertifikat passt zu einem TLSA-Record, die TLSA-Antwort war aber nicht DNSSEC-validiert (AD=0) — ohne DNSSEC greift DANE nicht.',
+  'mxProbe.reason.daneMismatch':
+    'Kein TLSA-Record passt zum Zertifikat — Absender mit DANE verweigern die Zustellung.',
 
   'pdf.title': 'DMARC-Managementbericht',
   'pdf.subtitle': 'Authentifizierung und Zustellbarkeit der E-Mail-Domains',
@@ -1402,6 +1443,8 @@ export const de = {
   'builder.error.domain': 'Bitte eine gültige Domain eingeben (z. B. example.com).',
   'builder.error.rua': 'Bitte mindestens eine RUA-Adresse angeben.',
   'builder.error.pct': 'pct muss zwischen 1 und 100 liegen.',
+  'builder.reportAuth.hint':
+    'Die Report-Adresse liegt in einer fremden Domain. Empfänger, die RFC 7489 §7.1 prüfen, senden dorthin nur Reports, wenn der Betreiber dieser Domain den folgenden TXT-Record veröffentlicht; nicht alle Empfänger prüfen das. Report-Dienste erledigen es meist per Wildcard (*._report._dmarc) — der DNS-Check zeigt den Stand.',
   'builder.warning.pctDeprecated':
     'pct= gilt laut RFC 9989 als historisch. Für einen Testbetrieb besser t=y statt pct< 100 verwenden.',
 

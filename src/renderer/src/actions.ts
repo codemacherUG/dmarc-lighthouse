@@ -33,6 +33,7 @@ import {
 import { inspectDroppedFile, isEmailInspectOpen } from './email-inspect-ui'
 import { escapeHtml } from './format'
 import { renderDnsHistory } from './dns-history-view'
+import { bindReportAuthCopyButtons, reportAuthHtml } from './report-auth-view'
 import {
   accountHasAuth,
   activeAccount,
@@ -324,6 +325,7 @@ export function initActions(): void {
         : dmarcPolicy !== 'reject' || result.dmarc.testing
           ? ` ${domainToolActionButtonHtml('rollout', result.domain, 'health.action.rollout')}`
           : ''
+      const dmarcReportAuthHtml = reportAuthHtml(result.dmarc.reportAuth)
       const spfLine = result.spf.found
         ? t('dns.spfFound', { record: result.spf.records[0] })
         : `${t('dns.spfMissing')}${result.spf.error ? ` (${result.spf.error})` : ''}`
@@ -446,8 +448,9 @@ export function initActions(): void {
             ? `<span class="fail">${escapeHtml(t('dns.dnssecUnsigned', { resolver: result.dnssec.resolver }))}</span>`
             : `<span class="muted">${escapeHtml(t('dns.dnssecError', { message: result.dnssec.error ?? '—' }))}</span>`
         : ''
-      dnsResultEl.innerHTML = `<strong>${escapeHtml(result.domain)}</strong><br /><span class="muted">${escapeHtml(resolverLine)}</span><br />${escapeHtml(dmarcLine)}${dmarcActionHtml}<br /><span class="mono">${escapeHtml(spfLine)}</span>${spfActionHtml}${spfErrorHtml}<br /><span class="mono">${escapeHtml(mxLine)}</span>${mxBlacklistLine ? `<br />${escapeHtml(mxBlacklistLine)}` : ''}<br />${dkimHtml}<br />${bimiHtml}${dnssecLine ? `<br />${dnssecLine}` : ''}${renderDnsHistory(history)}`
+      dnsResultEl.innerHTML = `<strong>${escapeHtml(result.domain)}</strong><br /><span class="muted">${escapeHtml(resolverLine)}</span><br />${escapeHtml(dmarcLine)}${dmarcActionHtml}${dmarcReportAuthHtml}<br /><span class="mono">${escapeHtml(spfLine)}</span>${spfActionHtml}${spfErrorHtml}<br /><span class="mono">${escapeHtml(mxLine)}</span>${mxBlacklistLine ? `<br />${escapeHtml(mxBlacklistLine)}` : ''}<br />${dkimHtml}<br />${bimiHtml}${dnssecLine ? `<br />${dnssecLine}` : ''}${renderDnsHistory(history)}`
       dnsResultEl.className = 'dns-result ok'
+      bindReportAuthCopyButtons(dnsResultEl)
       void refreshDomainHealth(state.fullResult, { force: true })
     } catch (err) {
       dnsResultEl.textContent = err instanceof Error ? err.message : String(err)

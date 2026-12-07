@@ -1,3 +1,5 @@
+import { externalReportTargets, REPORT_AUTH_RECORD_VALUE } from './dmarc-report-auth'
+
 export type DmarcPolicy = 'none' | 'quarantine' | 'reject'
 export type AlignmentMode = 'r' | 's'
 /** `same` = omit `sp=` (inherits organizational policy). */
@@ -44,6 +46,11 @@ export interface DmarcRecordResult {
   tags: DmarcTag[]
   /** Translation keys for issues worth surfacing (e.g. use of the deprecated `pct=`). */
   warnings: string[]
+  /**
+   * TXT records the external report destinations have to publish before receivers
+   * send them reports for this domain (RFC 7489 §7.1). Empty for own-domain addresses.
+   */
+  reportAuthRecords: Array<{ host: string; value: string }>
 }
 
 export const DEFAULT_BUILDER_INPUT: DmarcBuilderInput = {
@@ -193,7 +200,10 @@ export function buildDmarcRecord(input: DmarcBuilderInput): DmarcRecordResult {
     type: 'TXT',
     value,
     tags,
-    warnings
+    warnings,
+    reportAuthRecords: externalReportTargets(domain, rua.join(','), ruf.join(',')).map(
+      (target) => ({ host: target.queryName, value: REPORT_AUTH_RECORD_VALUE })
+    )
   }
 }
 

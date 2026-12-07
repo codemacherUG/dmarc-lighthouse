@@ -79,6 +79,7 @@ import {
 } from './settings'
 import { expandSpf } from './spf-expand'
 import { checkTransportSecurity } from './transport'
+import { probeMxTls } from './mx-probe'
 
 export interface RegisterIpcHooks {
   getMainWindow: () => BrowserWindow | null
@@ -439,6 +440,11 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
     recordTransportHistory(result)
     return result
   })
+
+  // Live SMTP sessions are a point-in-time observation and stay out of the DNS history.
+  ipcMain.handle('dns:mxProbe', async (_event, domain: string) =>
+    probeMxTls(typeof domain === 'string' ? domain : '')
+  )
 
   ipcMain.handle('dns:history', (_event, domain: string) => getDnsHistory(domain ?? ''))
 

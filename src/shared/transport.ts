@@ -1,5 +1,6 @@
 import type {
   MtaStsPolicy,
+  MxTlsProbe,
   TransportReason,
   TransportSecurityResult,
   TransportSecurityStatus
@@ -122,4 +123,91 @@ export function evaluateTransportSecurity(
   const order: Record<TransportReason['level'], number> = { bad: 0, warn: 1, ok: 2 }
   reasons.sort((a, b) => order[a.level] - order[b.level])
   return { status, reasons }
+}
+
+/** Warn this many days before an MX certificate runs out. */
+export const MX_CERT_EXPIRY_WARN_DAYS = 14
+
+/**
+ * Grade one live MX session. Without MTA-STS or DANE, senders use opportunistic TLS
+ * and do not validate the certificate, so a broken certificate is a warning there;
+ * under MTA-STS `enforce` the same certificate makes senders refuse delivery.
+ * A DNSSEC-signed TLSA match stands in for the public CA check (RFC 7672).
+ */
+export function evaluateMxProbe(
+  probe: Omit<MxTlsProbe, 'status' | 'reasons'>,
+  mtaStsMode: MtaStsPolicy['mode']
+): { status: TransportSecurityStatus; reasons: TransportReason[] } {
+  const reasons: TransportReason[] = []
+  const done = (
+    status: TransportSecurityStatus
+  ): { status: TransportSecurityStatus; reasons: TransportReason[] } => {
+    const order: Record<TransportReason['level'], number> = { bad: 0, warn: 1, ok: 2 }
+    reasons.sort((a, b) => order[a.level] - order[b.level])
+    return { status, reasons }
+  }
+  const note = (key: string, level: TransportReason['level'] = 'ok'): void => {
+    reasons.push({ key, level })
+  }
+
+  if (!probe.connected) {
+    note('mxProbe.reason.connectFailed', 'warn')
+    return done('unknown')
+  }
+  if (probe.starttls === null) {
+    note('mxProbe.reason.smtpFailed', 'warn')
+    return done('unknown')
+  }
+  if (!probe.starttls) {
+    note('mxProbe.reason.noStarttls', 'bad')
+    return done('bad')
+  }
+  if (!probe.cert) {
+    note('mxProbe.reason.handshakeFailed', 'bad')
+    return done('bad')
+  }
+
+  if (probe.tlsVersion === 'TLSv1' || probe.tlsVersion === 'TLSv1.1') {
+    note('mxProbe.reason.oldTls', 'warn')
+  }
+
+  const dane = probe.dane
+  const daneOk = Boolean(dane && dane.matched && dane.dnssecValidated)
+  if (dane) {
+    if (dane.matched)
+      note(
+        dane.dnssecValidated ? 'mxProbe.reason.daneMatch' : 'mxProbe.reason.daneMatchUnsigned',
+        dane.dnssecValidated ? 'ok' : 'warn'
+      )
+    else note('mxProbe.reason.daneMismatch', dane.dnssecValidated ? 'bad' : 'warn')
+  }
+
+  // Who still depends on the public CA check decides how bad a certificate problem is.
+  const pkixLevel: TransportReason['level'] =
+    mtaStsMode === 'enforce' ? 'bad' : mtaStsMode === 'testing' || !daneOk ? 'warn' : 'ok'
+  const { cert } = probe
+  let pkixOk = true
+  if (cert.daysLeft < 0) {
+    pkixOk = false
+    note('mxProbe.reason.certExpired', pkixLevel)
+  } else if (!cert.trusted) {
+    pkixOk = false
+    note('mxProbe.reason.certUntrusted', pkixLevel)
+  }
+  if (!cert.hostMatch) {
+    pkixOk = false
+    note('mxProbe.reason.certNameMismatch', pkixLevel)
+  }
+  if (pkixOk && cert.daysLeft < MX_CERT_EXPIRY_WARN_DAYS) {
+    note('mxProbe.reason.certExpiresSoon', 'warn')
+  }
+  if (!pkixOk && mtaStsMode === 'enforce') note('mxProbe.reason.mtaStsBlocks', 'bad')
+  if (pkixOk && !reasons.some((r) => r.level !== 'ok')) note('mxProbe.reason.ok')
+
+  const status = reasons.some((r) => r.level === 'bad')
+    ? 'bad'
+    : reasons.some((r) => r.level === 'warn')
+      ? 'warn'
+      : 'ok'
+  return done(status)
 }

@@ -22,6 +22,7 @@ import type {
   ReportRow,
   SettingsPublic,
   TestConnectionResult,
+  MxTlsProbeResult,
   TransportSecurityResult,
   UpdateStatusPayload,
   EmailInspectResponse,
@@ -77,6 +78,8 @@ const api = {
     ipcRenderer.invoke('dns:expandSpf', domain, record ?? null),
   checkTransport: (domain: string): Promise<TransportSecurityResult> =>
     ipcRenderer.invoke('dns:transport', domain),
+  probeMxTls: (domain: string): Promise<MxTlsProbeResult> =>
+    ipcRenderer.invoke('dns:mxProbe', domain),
   dnsHistory: (domain: string): Promise<DnsHistoryResult> =>
     ipcRenderer.invoke('dns:history', domain),
   healthBatch: (reportsOrStats: Array<ReportRow | DomainStats>): Promise<DomainHealth[]> =>

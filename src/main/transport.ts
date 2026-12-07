@@ -59,7 +59,7 @@ async function fetchMtaStsPolicy(domain: string): Promise<{ text: string | null;
   }
 }
 
-async function checkMtaSts(domain: string): Promise<MtaStsCheck> {
+export async function checkMtaSts(domain: string): Promise<MtaStsCheck> {
   const policyUrl = `https://mta-sts.${domain}/.well-known/mta-sts.txt`
   let records: string[] = []
   try {

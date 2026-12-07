@@ -228,6 +228,29 @@ describe('domain health / Ampel', () => {
     expect(stats.dkimVerifiedSelectors).toEqual(['legacy-ok', 's1'])
   })
 
+  it('warns when an external rua destination has not authorized the domain', () => {
+    const stats = buildDomainStats([
+      report({ records: [record({ count: 100, passesDmarc: true })] })
+    ])[0]!
+    const base = dns()
+    const target = {
+      host: 'vendor.net',
+      queryName: `${stats.domain}._report._dmarc.vendor.net`,
+      authorized: false
+    }
+    const withAuth = (tags: Array<'rua' | 'ruf'>, authorized: boolean): ReturnType<typeof dns> => ({
+      ...base,
+      dmarc: { ...base.dmarc, reportAuth: [{ ...target, tags, authorized }] }
+    })
+    const baseline = mergeDomainHealth(stats, base)
+    const missing = mergeDomainHealth(stats, withAuth(['rua'], false))
+    expect(missing.status).toBe('warn')
+    expect(missing.reasons).toContain('health.reason.reportAuthMissing')
+    // Only lost aggregate reports matter for the traffic light.
+    expect(mergeDomainHealth(stats, withAuth(['ruf'], false)).reasons).toEqual(baseline.reasons)
+    expect(mergeDomainHealth(stats, withAuth(['rua'], true)).reasons).toEqual(baseline.reasons)
+  })
+
   it('lists DKIM selectors that are missing in DNS', () => {
     const stats = buildDomainStats([
       report({ records: [record({ count: 100, passesDmarc: true })] })

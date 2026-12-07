@@ -9,11 +9,13 @@ import {
   parseBimiRecord,
   validateBimiSvgContent
 } from '../shared/bimi-builder'
+import { externalReportTargets, isReportAuthRecord } from '../shared/dmarc-report-auth'
 import type {
   BimiAuthorityValidation,
   BimiCheckResult,
   BimiSvgValidation,
   DkimSelectorCheck,
+  DmarcReportAuthCheck,
   DnsCheckResult,
   DnssecCheckResult,
   GlobalSettings,
@@ -282,6 +284,34 @@ export async function discoverDmarcRecords(
     }
   }
   return { zone: domain, records: [], treeWalked: false, error: lastError }
+}
+
+/**
+ * RFC 7489 §7.1: ask each external report destination whether it accepts reports
+ * for `policyDomain`. The destination's zone is foreign, so this uses the recursive
+ * resolver; a wildcard `*._report._dmarc` answers like any other name.
+ */
+export async function checkReportAuthorization(
+  policyDomain: string,
+  rua: string | null,
+  ruf: string | null
+): Promise<DmarcReportAuthCheck[]> {
+  return Promise.all(
+    externalReportTargets(policyDomain, rua, ruf).map(async (target) => {
+      try {
+        const records = flattenTxt(await resolveTxtReliable(target.queryName))
+        const record = records.find(isReportAuthRecord)
+        return { ...target, authorized: Boolean(record), ...(record ? { record } : {}) }
+      } catch (err) {
+        if (isEmptyDnsError(err)) return { ...target, authorized: false }
+        return {
+          ...target,
+          authorized: null,
+          error: err instanceof Error ? err.message : String(err)
+        }
+      }
+    })
+  )
 }
 
 export interface ParsedDkimKeyInfo {
@@ -562,6 +592,13 @@ export async function checkDomainDns(
     result.dmarc.np = parsed.np
     result.dmarc.psd = parsed.psd
     if (discovered.error && !result.dmarc.found) result.dmarc.error = discovered.error
+    if (result.dmarc.found) {
+      result.dmarc.reportAuth = await checkReportAuthorization(
+        discovered.zone,
+        parsed.rua,
+        parsed.ruf
+      )
+    }
   } catch (err) {
     result.dmarc.error = err instanceof Error ? err.message : String(err)
   }

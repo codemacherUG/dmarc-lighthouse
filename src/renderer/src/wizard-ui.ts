@@ -181,6 +181,21 @@ function renderResult(): void {
       </div>`
           : ''
       }
+      ${
+        record.reportAuthRecords.length > 0
+          ? `<div class="builder-result-warnings">
+        <p class="hint warning">${escapeHtml(t('builder.reportAuth.hint'))}</p>
+        ${record.reportAuthRecords
+          .map(
+            (auth) => `<div class="builder-result-value">
+          <code class="mono">${escapeHtml(`${auth.host} TXT "${auth.value}"`)}</code>
+          ${copyButton(auth.host)}
+        </div>`
+          )
+          .join('')}
+      </div>`
+          : ''
+      }
     </article>`
 
   if (!liveDnsValue) {

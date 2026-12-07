@@ -21,6 +21,7 @@ import type {
   ReportRow,
   SettingsPublic,
   TestConnectionResult,
+  MxTlsProbeResult,
   TransportSecurityResult,
   UpdateStatusPayload,
   EmailInspectResponse,
@@ -55,6 +56,7 @@ export interface DmarcLighthouseApi {
   checkBimi: (domain: string, selector?: string) => Promise<BimiCheckResult>
   expandSpf: (domain: string, record?: string | null) => Promise<SpfExpandResult>
   checkTransport: (domain: string) => Promise<TransportSecurityResult>
+  probeMxTls: (domain: string) => Promise<MxTlsProbeResult>
   dnsHistory: (domain: string) => Promise<DnsHistoryResult>
   healthBatch: (reportsOrStats: Array<ReportRow | DomainStats>) => Promise<DomainHealth[]>
   getDomainDkimSelectors: (domain: string) => Promise<DomainDkimSelector[]>

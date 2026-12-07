@@ -939,6 +939,11 @@ export function mergeDomainHealth(stats: DomainStats, dns: DnsCheckResult | null
       status = 'warn'
       reasons.push('health.reason.dkimMissing')
     }
+    // Aggregate reports to an external address are dropped until that host authorizes them.
+    if (dns.dmarc.reportAuth?.some((c) => c.tags.includes('rua') && c.authorized === false)) {
+      status = 'warn'
+      reasons.push('health.reason.reportAuthMissing')
+    }
   }
 
   if (status === 'ok') {
