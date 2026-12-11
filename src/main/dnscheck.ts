@@ -49,7 +49,7 @@ const DOH_MAX_BYTES = 64 * 1024
 
 async function readDohBody(response: Response): Promise<Buffer> {
   const { bytes, truncated } = await readBodyCapped(response, DOH_MAX_BYTES)
-  if (truncated) throw new Error('DNSSEC resolver response exceeds 64 KB')
+  if (truncated) throw new Error(t('dns.dnssecTooLarge'))
   return bytes
 }
 
@@ -76,17 +76,18 @@ export function parseDnssecResponse(
   return {
     status: 'error',
     resolver,
-    error: response.Comment || `DNS response status ${response.Status ?? 'unknown'}`
+    error: response.Comment || t('dns.dnssecStatus', { status: String(response.Status ?? '?') })
   }
 }
 
 export function parseDnssecWireResponse(response: Buffer, resolver: string): DnssecCheckResult {
   if (response.length < 4) {
-    return { status: 'error', resolver, error: 'DNSSEC resolver returned a short DNS response' }
+    return { status: 'error', resolver, error: t('dns.dnssecShortResponse') }
   }
   const flags = response.readUInt16BE(2)
   const rcode = flags & 0x000f
-  if (rcode !== 0) return { status: 'error', resolver, error: `DNS response status ${rcode}` }
+  if (rcode !== 0)
+    return { status: 'error', resolver, error: t('dns.dnssecStatus', { status: String(rcode) }) }
   return { status: flags & 0x0020 ? 'validated' : 'unsigned', resolver }
 }
 
@@ -120,7 +121,7 @@ export async function checkDnssec(
         return {
           status: 'error',
           resolver,
-          error: `DNSSEC resolver returned HTTP ${response.status}`
+          error: t('dns.dnssecHttp', { status: String(response.status) })
         }
       }
       return parseDnssecWireResponse(await readDohBody(response), resolver)
@@ -136,7 +137,7 @@ export async function checkDnssec(
       return {
         status: 'error',
         resolver,
-        error: `DNSSEC resolver returned HTTP ${response.status}`
+        error: t('dns.dnssecHttp', { status: String(response.status) })
       }
     }
     return parseDnssecResponse(

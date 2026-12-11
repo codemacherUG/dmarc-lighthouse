@@ -12,6 +12,7 @@ import {
   resolveMxRecords,
   resolveTxtRecords
 } from '../src/main/dnscheck'
+import { t } from '../src/shared/i18n'
 import { selectorsForDnsCheck } from '../src/shared/dkim-selector'
 import { resolveMxReliable, resolveTxtReliable } from '../src/main/dns-env'
 
@@ -226,7 +227,7 @@ describe('parseDnssecWireResponse', () => {
     expect(parseDnssecWireResponse(response, 'dns.quad9.net')).toEqual({
       status: 'error',
       resolver: 'dns.quad9.net',
-      error: 'DNS response status 2'
+      error: t('dns.dnssecStatus', { status: '2' })
     })
   })
 })
