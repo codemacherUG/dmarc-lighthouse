@@ -4,6 +4,7 @@
 
 ### English
 
+- **IMAP without “TLS / SSL” now requires STARTTLS**: the connection was only upgraded when the server offered STARTTLS, so a server without it, or an attacker on the network removing the offer, made the app send the password in clear text. Such connections now fail instead; servers on the same machine (`localhost`, `127.0.0.1`, `::1`) can still be used without encryption.
 - The main process now **checks the types of renderer arguments** for DNS checks, IP lookups and sending services: values of the wrong type are dropped, and a sending service without a provider name is rejected, the same way a backup import is checked.
 - **PDF reports** (management report and email check) now carry a strict Content Security Policy: no scripts and no network access while printing, as a second safeguard behind the escaping of report data. An empty report shows its period as a single dash instead of “— – —”. The app window's own policy now also forbids plugin content and `<base>` URLs.
 - Limited the **size of downloaded BIMI logos, VMC certificates, MTA-STS policies and update manifests**: these come from servers named in the checked domain's DNS (or the update host) and were read completely into memory; downloads now stop at 1 MB, 256 KB, 64 KB and 1 MB. RDAP answers (2 MB), the cloud provider IP lists (32 MB), the online geo lookup and DNSSEC resolver answers (64 KB each) are capped as well.
@@ -51,6 +52,7 @@
 
 ### Deutsch
 
+- **IMAP ohne „TLS / SSL“ verlangt jetzt STARTTLS**: Die Verbindung wurde nur verschlüsselt, wenn der Server STARTTLS anbot; ein Server ohne STARTTLS oder ein Angreifer im Netz, der das Angebot entfernt, brachte die App dazu, das Passwort im Klartext zu senden. Solche Verbindungen schlagen jetzt fehl; Server auf demselben Rechner (`localhost`, `127.0.0.1`, `::1`) gehen weiterhin unverschlüsselt.
 - Der Hauptprozess **prüft jetzt die Typen der Argumente aus dem Fenster** bei DNS-Checks, IP-Abfragen und Absender-Diensten: Werte mit falschem Typ werden verworfen, ein Absender-Dienst ohne Anbietername wird abgelehnt – genauso wie beim Backup-Import.
 - **PDF-Berichte** (Management-Report und E-Mail-Prüfung) haben jetzt eine strenge Content Security Policy: keine Skripte und keine Netzwerkzugriffe beim Drucken, als zweite Sicherung hinter dem Escaping der Report-Daten. Ein leerer Report zeigt den Zeitraum als einzelnen Strich statt „— – —“. Die Richtlinie des App-Fensters verbietet jetzt zusätzlich Plugin-Inhalte und `<base>`-URLs.
 - **Größe heruntergeladener BIMI-Logos, VMC-Zertifikate, MTA-STS-Policies und Update-Manifeste** begrenzt: Sie stammen von Servern, die im DNS der geprüften Domain (bzw. vom Update-Host) genannt werden, und wurden vollständig in den Speicher gelesen; Downloads brechen jetzt bei 1 MB, 256 KB, 64 KB bzw. 1 MB ab. RDAP-Antworten (2 MB), die IP-Listen der Cloud-Anbieter (32 MB), die Online-Geoabfrage und die Antworten des DNSSEC-Resolvers (je 64 KB) sind ebenfalls begrenzt.
