@@ -100,11 +100,6 @@ const SENDER_PATTERNS: SenderPattern[] = [
   { name: 'Telekom', kind: 'infra', pattern: /\b(t-online|deutsche telekom|telekom)\b/i }
 ]
 
-/** True when PTR / org names Check Point Harmony Email (cloud-sec-av.com, formerly Avanan). */
-export function isCheckPointHarmonyHost(value: string | null | undefined): boolean {
-  return Boolean(value && /\bcloud-sec-av\.com\b|\bavanan\b/i.test(value))
-}
-
 /**
  * Identify the sending service from reverse DNS and the AS organization.
  * PTR wins over the AS org, because an ESP hosted inside AWS still names itself
@@ -123,9 +118,4 @@ export function identifySender(input: {
     }
   }
   return null
-}
-
-/** Identify a service from an SPF `include:` token, e.g. `sendgrid.net` → SendGrid. */
-export function identifySenderFromSpfInclude(include: string): KnownSender | null {
-  return identifySender({ ptr: include })
 }

@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isRelaxedAligned, organizationalDomain } from '../src/shared/domain'
-import {
-  identifySender,
-  identifySenderFromSpfInclude,
-  isCheckPointHarmonyHost
-} from '../src/shared/sender'
+import { identifySender } from '../src/shared/sender'
 import { categorizeFailure } from '../src/shared/analyze'
 import type { SerializedRecord } from '../src/shared/types'
 
@@ -72,8 +68,6 @@ describe('identifySender', () => {
       name: 'Check Point Harmony',
       kind: 'gateway'
     })
-    expect(isCheckPointHarmonyHost('us.cloud-sec-av.com')).toBe(true)
-    expect(isCheckPointHarmonyHost('ec2.amazonaws.com')).toBe(false)
   })
 
   it('identifies shipped recipient-security gateway hostnames', () => {
@@ -119,13 +113,6 @@ describe('identifySender', () => {
     expect(
       identifySender({ ptr: 'mail.some-company.example', asOrg: 'Some Company Ltd' })
     ).toBeNull()
-  })
-
-  it('identifies services from SPF include tokens', () => {
-    expect(identifySenderFromSpfInclude('servers.mcsv.net')).toEqual({
-      name: 'Mailchimp',
-      kind: 'esp'
-    })
   })
 })
 
