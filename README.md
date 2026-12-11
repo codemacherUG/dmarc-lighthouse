@@ -229,7 +229,7 @@ Auto-update works in packaged builds (not in dev mode). Portable EXE and `.deb` 
 | --------------------------- | ----------------------- | ----------- | ------------------------------------------------------------ |
 | **Gmail**                   | `imap.gmail.com`        | `993` (TLS) | App password, or OAuth with scope `https://mail.google.com/` |
 | **Outlook / Microsoft 365** | `outlook.office365.com` | `993` (TLS) | App password, or OAuth with `IMAP.AccessAsUser.All`          |
-| **Custom**                  | any                     | e.g. `993`  | Username/password; TLS recommended                           |
+| **Custom**                  | any                     | e.g. `993`  | Username/password; with **TLS / SSL** off (e.g. port `143`) the server must offer STARTTLS |
 
 ### OAuth setup (optional)
 

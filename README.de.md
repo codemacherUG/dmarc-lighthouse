@@ -229,7 +229,7 @@ Auto-Update greift in gepackten Builds (nicht im Dev-Modus). Portable-EXE und `.
 | --------------------------- | ----------------------- | ----------- | ------------------------------------------------------------ |
 | **Gmail**                   | `imap.gmail.com`        | `993` (TLS) | App-Passwort oder OAuth mit Scope `https://mail.google.com/` |
 | **Outlook / Microsoft 365** | `outlook.office365.com` | `993` (TLS) | App-Passwort oder OAuth mit `IMAP.AccessAsUser.All`          |
-| **Custom**                  | beliebig                | z. B. `993` | Benutzer/Passwort; TLS empfohlen                             |
+| **Custom**                  | beliebig                | z. B. `993` | Benutzer/Passwort; ohne **TLS / SSL** (z. B. Port `143`) muss der Server STARTTLS anbieten |
 
 ### OAuth einrichten (optional)
 
