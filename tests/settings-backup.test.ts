@@ -222,6 +222,28 @@ describe('importSettingsFromBackup', () => {
       notifyNewSource: true
     })
   })
+
+  it('caps the fetch interval at one day and accepts only HTTPS resolver URLs', () => {
+    const current = settings.loadSettings().global
+    settings.saveGlobalSettings({
+      ...current,
+      autoFetchMinutes: 100_000,
+      dnssecResolver: 'custom',
+      dnssecResolverUrl: 'http://resolver.example/dns-query'
+    })
+    expect(settings.loadSettings().global).toMatchObject({
+      autoFetchMinutes: 1440,
+      dnssecResolverUrl: ''
+    })
+
+    settings.saveGlobalSettings({
+      ...current,
+      dnssecResolverUrl: ' https://resolver.example/dns-query '
+    })
+    expect(settings.loadSettings().global.dnssecResolverUrl).toBe(
+      'https://resolver.example/dns-query'
+    )
+  })
 })
 
 describe('secrets migration', () => {
