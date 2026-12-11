@@ -450,8 +450,7 @@
                 role="tooltip"
                 data-i18n="filter.hideMailboxNoiseHint"
               >
-                Blendet Weiterleitungs- und Report-Echo von Gmail, Outlook, Yahoo und iCloud aus
-                (deren IP, SPF fail, DKIM pass, DMARC pass). Echte Absender bleiben sichtbar.
+                Blendet Weiterleitungs- und Report-Echo von Gmail, Outlook, Yahoo und iCloud aus (Mailbox-IP mit DMARC-Pass-Muster oder bestätigter Weiterleitung, z. B. ARC pass) sowie konfigurierte Empfänger-Sicherheitsfilter (PTR-Domain). Echte Absender bleiben sichtbar.
               </span>
             </div>
           </div>
@@ -611,8 +610,7 @@
               aria-describedby="widget-health-info"
             >i</button>
             <span id="widget-health-info" class="widget-info-popover" role="tooltip" data-i18n="health.hint">
-              Gesundheitsrate der letzten 14 Tage und DNS-Status. Unabhängig vom Zeitraum-Filter.
-              Klick filtert auf die Domain; das Zahnrad verwaltet DKIM-Selectoren.
+              Gesundheitsrate der letzten 14 Tage und DNS-Status. DNS wird für Domains aus gespeicherten Reports täglich geprüft. Klick filtert auf die Domain; i öffnet die DNS-History, das Zahnrad verwaltet DKIM-Selectoren.
             </span>
           </span>
         </div>
@@ -679,8 +677,7 @@
               aria-describedby="widget-problem-sources-info"
             >i</button>
             <span id="widget-problem-sources-info" class="widget-info-popover" role="tooltip" data-i18n="problems.hint">
-              Zeigt zugestellte Auth-Fails im gewählten Zeitraum und bündelt verwandte Quellen.
-              Klick filtert auf die Quelle.
+              Zugestellte Auth-Fails im gewählten Zeitraum. IPs desselben Netzes (ASN/Anbieter) zur gleichen From-Domain werden gebündelt. Reject/quarantine und local_policy zählen nicht. Klick filtert auf die Quelle.
             </span>
           </span>
           <button
@@ -696,7 +693,7 @@
           <table class="ip-enriched problem-sources-table">
             <thead>
               <tr>
-                <th class="ip-col" data-i18n="table.ipSender">IP / Absender</th>
+                <th class="ip-col" data-i18n="table.ipSender">Quell-IP</th>
                 <th data-i18n="problems.from">From</th>
                 <th data-i18n="problems.category">Ursache</th>
                 <th data-i18n="problems.count">Msgs</th>
@@ -728,8 +725,7 @@
               aria-describedby="widget-charts-info"
             >i</button>
             <span id="widget-charts-info" class="widget-info-popover" role="tooltip" data-i18n="widget.charts.info">
-              Zeigt Alignment, Policy-Anwendung sowie Volumen und Pass-Rate im Zeitverlauf.
-              Hilft, Authentifizierungsprobleme und Veränderungen schnell zu erkennen.
+              Zeigt DMARC-, SPF- und DKIM-Alignment, die angewendete Policy sowie Volumen und Pass-Rate im Zeitverlauf. Hilft, Authentifizierungsprobleme und zeitliche Veränderungen schnell zu erkennen.
             </span>
           </span>
         </div>
@@ -746,8 +742,7 @@
                   aria-describedby="chart-dmarc-info"
                 >i</button>
                 <span id="chart-dmarc-info" class="widget-info-popover" role="tooltip" data-i18n="chart.dmarcInfo">
-                  Zeigt, welcher Anteil die DMARC-Gesamtprüfung durch ausgerichtetes SPF oder DKIM
-                  besteht beziehungsweise nicht besteht.
+                  DMARC besteht, wenn mindestens SPF oder DKIM erfolgreich und zur sichtbaren From-Domain ausgerichtet ist. Das Diagramm zeigt, welcher Anteil der Nachrichten diese Gesamtprüfung besteht, fehlschlägt oder nicht eindeutig bewertet werden konnte.
                 </span>
               </span>
             </div>
@@ -765,8 +760,7 @@
                   aria-describedby="chart-spf-info"
                 >i</button>
                 <span id="chart-spf-info" class="widget-info-popover" role="tooltip" data-i18n="chart.spfInfo">
-                  Zeigt, ob die per SPF geprüfte Envelope-From-Domain zur sichtbaren From-Domain
-                  passt. Ein SPF-Pass ohne Alignment genügt für DMARC nicht.
+                  SPF Alignment bedeutet, dass die per SPF geprüfte Envelope-From-Domain mit der sichtbaren From-Domain übereinstimmt oder eine passende Subdomain ist. Ein SPF-Pass allein genügt für DMARC nicht, wenn diese Ausrichtung fehlt.
                 </span>
               </span>
             </div>
@@ -784,8 +778,7 @@
                   aria-describedby="chart-dkim-info"
                 >i</button>
                 <span id="chart-dkim-info" class="widget-info-popover" role="tooltip" data-i18n="chart.dkimInfo">
-                  Zeigt, ob eine gültige DKIM-Signatur mit einer zur sichtbaren From-Domain
-                  passenden Domain erstellt wurde.
+                  DKIM Alignment bedeutet, dass eine gültige DKIM-Signatur mit einer Domain erstellt wurde, die zur sichtbaren From-Domain passt. Es schützt die Nachricht vor Veränderungen und kann DMARC auch dann bestehen lassen, wenn SPF nicht ausgerichtet ist.
                 </span>
               </span>
             </div>
@@ -803,8 +796,7 @@
                   aria-describedby="chart-disposition-info"
                 >i</button>
                 <span id="chart-disposition-info" class="widget-info-popover" role="tooltip" data-i18n="chart.dispositionInfo">
-                  Zeigt die tatsächlich gemeldete Policy-Anwendung: keine Maßnahme, Quarantäne
-                  oder Ablehnung.
+                  Die Disposition zeigt, was der empfangende Server laut DMARC-Report mit der Nachricht getan hat: none bedeutet keine Maßnahme, quarantine eine Einstufung als verdächtig und reject eine Ablehnung. Sie zeigt die tatsächlich gemeldete Policy-Anwendung.
                 </span>
               </span>
             </div>
@@ -823,8 +815,7 @@
                 aria-describedby="chart-volume-info"
               >i</button>
               <span id="chart-volume-info" class="widget-info-popover" role="tooltip" data-i18n="chart.volumeInfo">
-                Zeigt tägliches Volumen und DMARC-Pass-Rate, um Trends und plötzliche
-                Fehleranstiege zu erkennen. Ein Klick filtert auf den Tag.
+                Zeigt pro Tag die Anzahl bestandener und fehlgeschlagener Nachrichten sowie die DMARC-Pass-Rate. Damit werden Trends, plötzliche Fehleranstiege und die Wirkung von Konfigurationsänderungen sichtbar. Ein Klick auf einen Tag filtert das Dashboard.
               </span>
             </span>
           </div>
@@ -844,8 +835,7 @@
               aria-describedby="widget-tables-info"
             >i</button>
             <span id="widget-tables-info" class="widget-info-popover" role="tooltip" data-i18n="widget.tables.info">
-              Vergleicht Quell-IPs, Reporting-Organisationen und From-Domains nach Volumen und
-              Pass-Rate. Hilft, auffällige Absender oder Domains zu finden.
+              Vergleicht Quell-IPs, Reporting-Organisationen und From-Domains nach Nachrichtenmenge und Pass-Rate. Hilft, auffällige Absender oder Domains zu finden und gezielt zu filtern.
             </span>
           </span>
         </div>
@@ -863,8 +853,7 @@
                     aria-describedby="widget-source-ips-info"
                   >i</button>
                   <span id="widget-source-ips-info" class="widget-info-popover" role="tooltip" data-i18n="widget.sourceIps.info">
-                    Eine Quellen-IP ist die öffentliche IP-Adresse des versendenden Mailservers.
-                    Die Tabelle hilft, unbekannte Dienste, Fehler und Spoofing-Quellen zu erkennen.
+                    Eine Quellen-IP ist die öffentliche IP-Adresse des Mailservers, der Nachrichten im Namen einer Domain versendet hat. Die Tabelle zeigt Nachrichtenmenge, DMARC-Pass-Rate und zugestellte Nachrichten je Quelle. So lassen sich unbekannte Versanddienste, Fehlkonfigurationen und mögliche Spoofing-Quellen erkennen. Das SPF-Badge markiert IPs, die vom SPF-Record der Domain autorisiert sind.
                   </span>
                 </span>
               </div>
@@ -872,7 +861,7 @@
                 <table class="ip-enriched">
                   <thead>
                     <tr>
-                      <th class="ip-col" data-i18n="table.ipSender">IP / Absender</th>
+                      <th class="ip-col" data-i18n="table.ipSender">Quell-IP</th>
                       <th data-i18n="table.msgs">Msgs</th>
                       <th data-i18n="table.passPct">Pass %</th>
                       <th data-i18n="table.delivered">Zugestellt</th>
@@ -900,8 +889,7 @@
                     aria-describedby="widget-reporting-orgs-info"
                   >i</button>
                   <span id="widget-reporting-orgs-info" class="widget-info-popover" role="tooltip" data-i18n="widget.reportingOrgs.info">
-                    Empfangende Mailanbieter senden diese DMARC-Reports. Der Vergleich zeigt ihr
-                    beobachtetes Volumen und mögliche anbieterspezifische Probleme.
+                    Reporting-Organisationen sind empfangende Mailanbieter wie Google, Microsoft oder Yahoo, die DMARC-Aggregate-Reports senden. Der Vergleich zeigt, wie viele Nachrichten jeder Anbieter beobachtet hat und wie hoch dort die DMARC-Pass-Rate ist. Abweichungen können auf anbieterspezifische Zustell- oder Authentifizierungsprobleme hinweisen.
                   </span>
                 </span>
               </div>
@@ -934,8 +922,7 @@
                     aria-describedby="widget-from-domains-info"
                   >i</button>
                   <span id="widget-from-domains-info" class="widget-info-popover" role="tooltip" data-i18n="widget.fromDomains.info">
-                    Die From-Domain ist der Domainteil der sichtbaren Absenderadresse. DMARC prüft,
-                    ob SPF oder DKIM zu ihr ausgerichtet sind.
+                    Die From-Domain ist der Domainteil der für Empfänger sichtbaren Absenderadresse im From-Header. DMARC prüft, ob SPF oder DKIM zu dieser Domain ausgerichtet sind. Die Tabelle zeigt Volumen und Pass-Rate je From-Domain und hilft, betroffene Domains oder Subdomains zu finden.
                   </span>
                 </span>
               </div>
@@ -972,8 +959,7 @@
               aria-describedby="widget-reports-info"
             >i</button>
             <span id="widget-reports-info" class="widget-info-popover" role="tooltip" data-i18n="widget.reports.info">
-              Listet einzelne Aggregate-Reports mit Zeitraum, Policy und Ergebnis. Eine Auswahl
-              zeigt die Records im Detail; der Originalreport kann als ZIP geladen werden.
+              Listet die einzelnen DMARC-Aggregate-Reports mit Zeitraum, Policy und Ergebnis. Eine Auswahl zeigt die enthaltenen Records im Detail; der Originalreport kann als ZIP geladen werden.
             </span>
           </span>
         </div>
@@ -1017,8 +1003,7 @@
                   aria-describedby="widget-details-info"
                 >i</button>
                 <span id="widget-details-info" class="widget-info-popover" role="tooltip" data-i18n="widget.details.info">
-                  Zeigt die Datensätze des ausgewählten Reports und macht SPF-, DKIM- und
-                  DMARC-Abweichungen je Quell-IP nachvollziehbar.
+                  Zeigt die einzelnen Datensätze des ausgewählten Aggregate-Reports. Jeder Record fasst Nachrichten einer Quell-IP mit gleichem Authentifizierungs- und Policy-Ergebnis zusammen und macht SPF-, DKIM- und DMARC-Abweichungen nachvollziehbar.
                 </span>
               </span>
             </div>
@@ -1041,8 +1026,7 @@
               aria-describedby="widget-forensic-info"
             >i</button>
             <span id="widget-forensic-info" class="widget-info-popover" role="tooltip" data-i18n="widget.forensic.info">
-              Zeigt separate RUF-Fehlerberichte mit Quelle, From-Domains und Fehlerart. Nützlich
-              für die genaue Untersuchung einzelner fehlgeschlagener Nachrichten.
+              Zeigt separate DMARC-Forensik- bzw. RUF-Fehlerberichte mit Quelle, From-Domains und Fehlerart. Nützlich für die genaue Untersuchung einzelner fehlgeschlagener Nachrichten.
             </span>
           </span>
         </div>
@@ -1134,7 +1118,7 @@
               aria-describedby="widget-ip-map-info"
             >i</button>
             <span id="widget-ip-map-info" class="widget-info-popover" role="tooltip" data-i18n="ipMap.hint">
-              Zeigt die geografische Verteilung der Quell-IPs. Marker-Klick filtert auf die IP.
+              OpenStreetMap mit GeoIP-Positionen. Marker-Klick filtert auf die IP.
             </span>
           </span>
         </div>
@@ -1360,8 +1344,7 @@
             <fieldset id="oauth-client-ids" class="settings-group hidden">
               <legend data-i18n="settings.oauthClientIds">OAuth-Client-IDs</legend>
               <p class="hint" data-i18n="settings.oauthClientHint">
-                Die Client-ID identifiziert diese App bei Google bzw. Microsoft, nicht das Postfach.
-                Eine ID gilt für alle Konten desselben Anbieters.
+                Die Client-ID identifiziert diese App bei Google bzw. Microsoft, nicht das Postfach. Eine ID gilt für alle Konten desselben Anbieters. Öffentliche Desktop-App mit PKCE (Google verlangt beim Typ „Desktop-App“ zusätzlich das generierte Client-Secret).
               </p>
               <div class="settings-grid">
                 <label id="oauth-google-field" class="span-2">
@@ -1746,8 +1729,7 @@
 
           <section id="tab-noise" class="tab-panel hidden" role="tabpanel">
             <p class="hint" data-i18n="settings.noiseIntro">
-              Zwei Arten von Report-Rauschen. Mailbox-Weiterleitung nur mit dem Dashboard-Filter;
-              Empfänger-Scanner immer aus den Problemquellen.
+              Zwei Arten von Report-Rauschen. Mailbox-Weiterleitung nur mit dem Dashboard-Filter; Empfänger-Sicherheitsfilter immer aus den Problemquellen.
             </p>
             <fieldset class="settings-group">
               <legend data-i18n="settings.mailboxNoise">Mailbox-Weiterleitung</legend>
@@ -1786,8 +1768,7 @@
                 </label>
               </div>
               <p class="hint" data-i18n="settings.mailboxNoiseHint">
-                SPF fail, DKIM pass, DMARC pass auf deren IPs. Wirkt nur, wenn „Mail-Rauschen
-                ausblenden“ an ist. Nicht in den Problemquellen (DMARC ist dort pass).
+                Auf deren IPs: SPF fail, DKIM pass, DMARC pass oder ein vom Empfänger bestätigter Weiterleitungsfehler (z. B. local_policy mit ARC pass). Wirkt nur, wenn „Mail-Rauschen ausblenden“ an ist.
               </p>
             </fieldset>
 
@@ -1829,7 +1810,7 @@
                     type="checkbox"
                     checked
                   />
-                  <span data-i18n="settings.cloudRangesEnabled">Cloud-IP-Ranges</span>
+                  <span data-i18n="settings.cloudRangesEnabled">Cloud-IP-Ranges (AWS / Google / Cloudflare)</span>
                 </label>
                 <label class="checkbox">
                   <input id="dnsblEnabled" name="dnsblEnabled" type="checkbox" checked />
@@ -2141,8 +2122,7 @@
             <div class="domain-senders-heading">
               <h3 data-i18n="health.sendingServicesTitle">Sende-Dienste</h3>
               <p class="hint" data-i18n="health.sendingServicesHint">
-                Verwalte die Absender-Dienste dieser Domain. Geteilte und globale Einträge bleiben
-                in den allgemeinen Einstellungen bearbeitbar.
+                Verwalte die Absender-Dienste, die für diese Domain senden.
               </p>
             </div>
             <div id="domain-senders-list" class="domain-senders-list"></div>
@@ -3178,8 +3158,7 @@
           <section class="bimi-builder-panel builder-panel" data-step="domain">
             <h3 data-i18n="bimiBuilder.domain.headline">Wozu BIMI?</h3>
             <p class="builder-intro" data-i18n="bimiBuilder.domain.why">
-              BIMI zeigt dein Markenlogo neben der Absenderadresse in unterstützten Postfächern —
-              wenn DMARC auf quarantine oder reject steht und ein gültiges SVG vorliegt.
+              BIMI (Brand Indicators for Message Identification) zeigt dein Markenlogo neben der Absenderadresse in unterstützten Postfächern — sofern DMARC auf quarantine oder reject steht und ein gültiges SVG vorliegt.
             </p>
             <ul class="builder-checklist">
               <li data-i18n="bimiBuilder.domain.does1">
@@ -3417,8 +3396,7 @@
             <span data-i18n="about.version">Version</span> <span id="about-version">…</span>
           </p>
           <p data-i18n="about.description">
-            Desktop-Tool zum Abrufen und Analysieren von DMARC-Aggregate-Reports aus einem
-            IMAP-Postfach oder lokalen Dateien.
+            Desktop-Tool zum Abrufen und Analysieren von DMARC-Aggregate- (RUA) und Forensik-Reports (RUF) aus einem IMAP-Postfach oder lokalen Dateien.
           </p>
           <dl class="about-meta">
             <div>
