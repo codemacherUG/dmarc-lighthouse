@@ -106,7 +106,7 @@ export async function checkDnssec(
     if (settings.dnssecResolver !== 'cloudflare') {
       const query = encodeQuery(domain, 6, Math.floor(Math.random() * 0xffff))
       const response = await withDnsTimeout(
-        fetch(url, {
+        appFetch(url, {
           method: 'POST',
           headers: {
             accept: 'application/dns-message',
@@ -129,7 +129,7 @@ export async function checkDnssec(
     url.searchParams.set('type', 'SOA')
     url.searchParams.set('do', 'true')
     const response = await withDnsTimeout(
-      fetch(url, { headers: { accept: 'application/dns-json' } }),
+      appFetch(url, { headers: { accept: 'application/dns-json' } }),
       5_000
     )
     if (!response.ok) {

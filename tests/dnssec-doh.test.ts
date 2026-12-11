@@ -1,4 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const fetchMock = vi.hoisted(() => vi.fn())
+vi.mock('../src/main/http', () => ({ appFetch: fetchMock }))
+
 import { checkDnssec } from '../src/main/dnscheck'
 import type { GlobalSettings } from '../src/main/settings'
 
@@ -15,12 +19,7 @@ function wireAnswer(flags: number): Response {
 }
 
 describe('checkDnssec over DNS-over-HTTPS', () => {
-  const fetchMock = vi.fn()
-  beforeEach(() => {
-    fetchMock.mockReset()
-    vi.stubGlobal('fetch', fetchMock)
-  })
-  afterEach(() => vi.unstubAllGlobals())
+  beforeEach(() => fetchMock.mockReset())
 
   it('reads the AD flag from the Cloudflare JSON answer', async () => {
     fetchMock.mockResolvedValue(Response.json({ Status: 0, AD: true }))
