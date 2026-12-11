@@ -128,6 +128,27 @@ async function resolveNewSendingSources(
   return groupNewSendingSources(entries, listSendingServices())
 }
 
+/** Loopback hosts never leave the machine, so a plaintext session there exposes nothing. */
+function isLoopbackHost(host: string): boolean {
+  const h = host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+  return h === 'localhost' || h === '::1' || /^127\./.test(h)
+}
+
+/**
+ * STARTTLS setting for imapflow: without direct TLS the upgrade is required, so a
+ * server (or an attacker stripping the STARTTLS capability) cannot make the client
+ * send the password in clear text. Loopback hosts keep the opportunistic default.
+ */
+export function startTlsOption(settings: Pick<ImapConnectionInput, 'host' | 'secure'>): {
+  doSTARTTLS?: boolean
+} {
+  if (settings.secure || isLoopbackHost(settings.host)) return {}
+  return { doSTARTTLS: true }
+}
+
 function createClient(settings: ImapConnectionInput): ImapFlow {
   const auth =
     settings.authMode === 'oauth' && settings.accessToken
@@ -138,6 +159,7 @@ function createClient(settings: ImapConnectionInput): ImapFlow {
     host: settings.host,
     port: settings.port,
     secure: settings.secure,
+    ...startTlsOption(settings),
     auth,
     logger: false,
     connectionTimeout: 30_000,
