@@ -173,6 +173,18 @@ describe('lookupCloudProvider', () => {
     expect(await lookupCloudProvider('8.8.8.8')).toBeNull()
   })
 
+  it('skips a provider list that is larger than 32 MB', async () => {
+    serve({
+      ...allProviders,
+      [AWS_URL]: () =>
+        new Response('{}', { headers: { 'content-length': String(64 * 1024 * 1024) } })
+    })
+    const { lookupCloudProvider } = await load()
+
+    expect(await lookupCloudProvider('3.5.140.1')).toBeNull()
+    expect(await lookupCloudProvider('8.8.8.8')).toBe('Google')
+  })
+
   it('ignores an unreadable stored file and downloads again', async () => {
     mkdirSync(join(state.userData, 'enrichment'), { recursive: true })
     writeFileSync(storedPath(), '{not json', 'utf8')
