@@ -10,6 +10,10 @@ import type { GeoLiteDownloadResult, GeoLiteStatus, GeoSource } from '../shared/
 import { t } from '../shared/i18n'
 import { readdirSync } from 'fs'
 import { appFetch, formatNetworkError } from './http'
+import { readBodyCapped } from './http-body'
+
+/** One IP's geo record is well under a kilobyte. */
+const ONLINE_GEO_MAX_BYTES = 64 * 1024
 
 export interface GeoLookupResult {
   country: string | null
@@ -131,7 +135,9 @@ async function lookupOnline(ip: string): Promise<GeoLookupResult | null> {
       signal: AbortSignal.timeout(5000)
     })
     if (!res.ok) return null
-    const data = (await res.json()) as {
+    const { bytes, truncated } = await readBodyCapped(res, ONLINE_GEO_MAX_BYTES)
+    if (truncated) return null
+    const data = JSON.parse(bytes.toString('utf8')) as {
       success?: boolean
       country?: string
       country_code?: string
