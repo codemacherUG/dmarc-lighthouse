@@ -192,7 +192,14 @@ describe('lookupGeo', () => {
     ['an HTTP error', () => Promise.resolve(new Response('busy', { status: 429 }))],
     ['success: false', () => Promise.resolve(Response.json({ success: false }))],
     ['a network error', () => Promise.reject(new Error('offline'))],
-    ['invalid JSON', () => Promise.resolve(new Response('<html>'))]
+    ['invalid JSON', () => Promise.resolve(new Response('<html>'))],
+    [
+      'a body over 64 KB',
+      () =>
+        Promise.resolve(
+          Response.json({ success: true, country: 'France', padding: 'x'.repeat(70 * 1024) })
+        )
+    ]
   ])('returns an empty result when the online service answers with %s', async (_, answer) => {
     appFetch.mockImplementation(answer)
     const { lookupGeo } = await load()
