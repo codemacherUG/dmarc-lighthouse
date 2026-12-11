@@ -1299,6 +1299,8 @@ export const en = {
   'main.trayQuit': 'Quit',
   'main.trayTooltipNew': 'DMARC Lighthouse — new reports',
 
+  'imap.starttlsRequired':
+    'The server does not offer an encrypted connection (STARTTLS). Turn on “TLS / SSL” (usually port 993) or check the server. ({detail})',
   'imap.connectOk': 'Connection OK — folder “{mailbox}" contains {count} messages.',
   'imap.listOk': 'Loaded {count} folders.',
   'imap.connecting': 'Connecting to {host}…',

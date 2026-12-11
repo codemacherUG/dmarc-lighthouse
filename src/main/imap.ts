@@ -171,8 +171,14 @@ function normalizeMailbox(path: string): string {
   return path.trim()
 }
 
-function formatImapError(err: unknown): string {
+export function formatImapError(err: unknown): string {
   if (!(err instanceof Error)) return String(err)
+  if (
+    (err as Error & { tlsFailed?: boolean }).tlsFailed &&
+    /does not support STARTTLS/.test(err.message)
+  ) {
+    return t('imap.starttlsRequired', { detail: err.message })
+  }
   const e = err as Error & {
     responseText?: string
     responseStatus?: string
@@ -305,7 +311,7 @@ export async function listMailboxes(settings: ImapConnectionInput): Promise<List
   } catch (err) {
     return {
       ok: false,
-      message: err instanceof Error ? err.message : String(err),
+      message: formatImapError(err),
       mailboxes: []
     }
   }
@@ -851,7 +857,7 @@ export async function fetchAndAnalyze(
       return result
     })
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = formatImapError(err)
     onProgress({
       phase: 'error',
       processed: 0,
