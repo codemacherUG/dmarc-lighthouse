@@ -670,13 +670,13 @@ describe('isGoogleIpInfo / isMailboxIpInfo / isMailboxNoiseRecord', () => {
       )
     ).toBe(false)
     const defaults = parseScannerNoiseHosts(DEFAULT_SCANNER_NOISE_HOSTS)
-    expect(
-      isScannerNoiseIpInfo({ ptr: 'mail.eu.cloud-sec-av.com' }, defaults)
-    ).toBe(true)
+    expect(isScannerNoiseIpInfo({ ptr: 'mail.eu.cloud-sec-av.com' }, defaults)).toBe(true)
     expect(isScannerNoiseIpInfo({ ptr: 'ec2.amazonaws.com' }, defaults)).toBe(false)
     expect(isScannerNoiseIpInfo({ ptr: 'mail.eu.cloud-sec-av.com' }, [])).toBe(false)
     const listedIp = parseScannerNoiseHosts('203.0.113.5')
-    expect(isScannerNoiseIpInfo({ ip: '203.0.113.5', ptr: 'ec2.amazonaws.com' }, listedIp)).toBe(true)
+    expect(isScannerNoiseIpInfo({ ip: '203.0.113.5', ptr: 'ec2.amazonaws.com' }, listedIp)).toBe(
+      true
+    )
     expect(isScannerNoiseIpInfo({ ip: '198.51.100.9', ptr: 'ec2.amazonaws.com' }, listedIp)).toBe(
       false
     )

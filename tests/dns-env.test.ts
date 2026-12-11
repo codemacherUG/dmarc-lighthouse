@@ -39,9 +39,10 @@ describe('pickDnsServers', () => {
   })
 
   it('filters unusable entries and prefers IPv4', () => {
-    expect(
-      pickDnsServers(['fec0:0:0:ffff::1', 'fe80::1%12', '10.0.2.3', '2001:db8::1'])
-    ).toEqual(['10.0.2.3', '2001:db8::1'])
+    expect(pickDnsServers(['fec0:0:0:ffff::1', 'fe80::1%12', '10.0.2.3', '2001:db8::1'])).toEqual([
+      '10.0.2.3',
+      '2001:db8::1'
+    ])
   })
 
   it('falls back to public resolvers when nothing usable remains', () => {

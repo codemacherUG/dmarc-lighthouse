@@ -13,9 +13,7 @@ export const UPDATE_MANIFEST_BASE_URL_DEFAULT =
 export const UPDATE_MANIFEST_PUBLIC_KEY_SPKI_B64 =
   'MCowBQYDK2VwAyEAWFzzNjGPQOpKrOn6FNJFq7ZDm8q2WzW31vji+IY4Iuo='
 
-export function updateManifestBaseUrl(
-  env: NodeJS.ProcessEnv = process.env
-): string {
+export function updateManifestBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
   const fromEnv = env.DMARC_UPDATE_MANIFEST_BASE_URL?.trim()
   return (fromEnv || UPDATE_MANIFEST_BASE_URL_DEFAULT).replace(/\/+$/, '')
 }

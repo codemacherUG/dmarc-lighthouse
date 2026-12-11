@@ -27,9 +27,7 @@ export function isUsableDnsServer(server: string): boolean {
 
 /** Prefer IPv4, then usable IPv6; fall back to public resolvers. */
 export function pickDnsServers(servers: string[] = dns.getServers()): string[] {
-  const usable = [
-    ...new Set(servers.map(normalizeDnsServer).filter(isUsableDnsServer))
-  ]
+  const usable = [...new Set(servers.map(normalizeDnsServer).filter(isUsableDnsServer))]
   const v4 = usable.filter((s) => !s.includes(':'))
   const v6 = usable.filter((s) => s.includes(':'))
   const ordered = [...v4, ...v6]
@@ -77,7 +75,10 @@ export async function withDnsTimeout<T>(
     return await Promise.race([
       promise,
       new Promise<T>((_, reject) => {
-        timer = setTimeout(() => reject(Object.assign(new Error('DNS timeout'), { code: 'ETIMEOUT' })), ms)
+        timer = setTimeout(
+          () => reject(Object.assign(new Error('DNS timeout'), { code: 'ETIMEOUT' })),
+          ms
+        )
       })
     ])
   } finally {

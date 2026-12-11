@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { isRelaxedAligned, organizationalDomain } from '../src/shared/domain'
-import { identifySender, identifySenderFromSpfInclude, isCheckPointHarmonyHost } from '../src/shared/sender'
+import {
+  identifySender,
+  identifySenderFromSpfInclude,
+  isCheckPointHarmonyHost
+} from '../src/shared/sender'
 import { categorizeFailure } from '../src/shared/analyze'
 import type { SerializedRecord } from '../src/shared/types'
 

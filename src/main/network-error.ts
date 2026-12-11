@@ -11,9 +11,7 @@ export function formatNetworkError(err: unknown): string {
     seen.add(cur)
     if (cur instanceof Error) {
       const code =
-        'code' in cur && cur.code != null && String(cur.code).trim()
-          ? String(cur.code).trim()
-          : ''
+        'code' in cur && cur.code != null && String(cur.code).trim() ? String(cur.code).trim() : ''
       const msg = cur.message?.trim() ?? ''
       if (msg && code && !msg.includes(code)) parts.push(`${msg} (${code})`)
       else if (msg) parts.push(msg)

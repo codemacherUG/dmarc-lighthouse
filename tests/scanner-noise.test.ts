@@ -52,7 +52,9 @@ com
   })
 
   it('accepts /regex/i and ignores invalid regex', () => {
-    const matchers = parseScannerNoiseHosts('/cloud-sec-av\\.com$/i\n/(unclosed\n/valid-host\\.example$/')
+    const matchers = parseScannerNoiseHosts(
+      '/cloud-sec-av\\.com$/i\n/(unclosed\n/valid-host\\.example$/'
+    )
     expect(matchers).toHaveLength(2)
     expect(matchers[0]?.kind).toBe('regex')
     expect(matchers[1]?.kind).toBe('regex')
@@ -100,15 +102,15 @@ describe('ipMatchesScannerNoise', () => {
 
 describe('suggestScannerNoiseEntry', () => {
   it('uses the organizational domain for known gateways', () => {
-    expect(
-      suggestScannerNoiseEntry('mail-1.eu.cloud-sec-av.com', '203.0.113.5', 'gateway')
-    ).toBe('cloud-sec-av.com')
+    expect(suggestScannerNoiseEntry('mail-1.eu.cloud-sec-av.com', '203.0.113.5', 'gateway')).toBe(
+      'cloud-sec-av.com'
+    )
   })
 
   it('keeps the full PTR for non-gateway senders', () => {
-    expect(suggestScannerNoiseEntry('ec2-3-5-140-1.compute-1.amazonaws.com', '3.5.140.1', 'infra')).toBe(
-      'ec2-3-5-140-1.compute-1.amazonaws.com'
-    )
+    expect(
+      suggestScannerNoiseEntry('ec2-3-5-140-1.compute-1.amazonaws.com', '3.5.140.1', 'infra')
+    ).toBe('ec2-3-5-140-1.compute-1.amazonaws.com')
   })
 
   it('falls back to the IP when no PTR is available', () => {

@@ -46,12 +46,7 @@ export interface FailureDiagnosis {
 }
 
 export type SourceIpAssessment =
-  | 'forwardedReported'
-  | 'forwardingPossible'
-  | 'mixed'
-  | 'mixedAuth'
-  | 'dmarcPassed'
-  | 'dmarcFailed'
+  'forwardedReported' | 'forwardingPossible' | 'mixed' | 'mixedAuth' | 'dmarcPassed' | 'dmarcFailed'
 
 export interface SourceAuthOutcomeSummary {
   spf: string | null

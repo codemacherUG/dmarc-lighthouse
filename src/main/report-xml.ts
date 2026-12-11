@@ -32,9 +32,7 @@ function recordXml(rec: SerializedRecord): string {
 
   const dkimBlocks = selectors
     .map((selector) => {
-      const sel = selector
-        ? `\n          <selector>${xmlEscape(selector)}</selector>`
-        : ''
+      const sel = selector ? `\n          <selector>${xmlEscape(selector)}</selector>` : ''
       return `        <dkim>
           <domain>${xmlEscape(rec.dkimDomain)}</domain>${sel}
           <result>${xmlEscape(rec.dkimRawResult)}</result>
@@ -107,11 +105,13 @@ ${records}
 
 /** Safe basename fragment for ZIP / XML filenames. */
 export function sanitizeReportFilenamePart(value: string): string {
-  return value
-    .trim()
-    .replace(/[^\w.-]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 80) || 'report'
+  return (
+    value
+      .trim()
+      .replace(/[^\w.-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 80) || 'report'
+  )
 }
 
 export function reportZipBasename(report: ReportRow): string {

@@ -411,9 +411,7 @@ function evaluate(input: {
     spfMethods.length === 0 &&
     dkimMethods.length === 0 &&
     dmarcMethods.length === 0
-  const alignedSignature = input.dkimSignatures.find((s) =>
-    isRelaxedAligned(s.domain, fromDomain)
-  )
+  const alignedSignature = input.dkimSignatures.find((s) => isRelaxedAligned(s.domain, fromDomain))
 
   const spfAr = spfMethods[0]
   const spfResult = spfAr?.result ?? input.receivedSpf[0]?.result ?? null
