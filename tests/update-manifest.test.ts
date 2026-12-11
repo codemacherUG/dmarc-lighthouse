@@ -124,6 +124,50 @@ describe('update-manifest', () => {
     expect(rejected).toEqual({ ok: false, reason: 'Manifest-Signatur ungültig' })
   })
 
+  it('rejects a correctly signed manifest that is not canonically serialized', async () => {
+    setLocale('en')
+    const { privateKey, publicKeySpkiB64 } = keyPair()
+    const sha = 'goodhash=='
+    // Same content, different whitespace: signed, but not the published canonical form.
+    const body = JSON.stringify(
+      JSON.parse(
+        serializeUpdateManifest({
+          schemaVersion: 1,
+          product: UPDATE_MANIFEST_PRODUCT,
+          version: '9.9.9',
+          files: [{ name: 'dmarc-lighthouse-9.9.9-linux.AppImage', sha512: sha }]
+        })
+      ),
+      null,
+      4
+    )
+    const sig = sign(null, Buffer.from(body, 'utf8'), privateKey).toString('base64')
+    const store = new Map([
+      ['https://trust.example/updates/9.9.9.json', body],
+      ['https://trust.example/updates/9.9.9.json.sig', sig]
+    ])
+    const result = await verifyDownloadedUpdate(
+      {
+        version: '9.9.9',
+        downloadedFile: '/tmp/dmarc-lighthouse-9.9.9-linux.AppImage',
+        files: [{ url: 'dmarc-lighthouse-9.9.9-linux.AppImage', sha512: sha }],
+        sha512: sha,
+        path: 'dmarc-lighthouse-9.9.9-linux.AppImage',
+        releaseDate: '2026-01-01'
+      },
+      {
+        publicKeySpkiB64,
+        baseUrl: 'https://trust.example/updates',
+        fetchText: async (url) => store.get(url) ?? ''
+      }
+    )
+    setLocale('de')
+    expect(result).toEqual({
+      ok: false,
+      reason: 'Manifest differs from its canonical serialization'
+    })
+  })
+
   describe('rejection reasons follow the app language', () => {
     afterEach(() => setLocale('de'))
 

@@ -222,10 +222,7 @@ export async function verifyDownloadedUpdate(
 
   // Published bytes must match canonical serialization so CI and app agree.
   if (manifestUtf8 !== serializeUpdateManifest(manifest)) {
-    return {
-      ok: false,
-      reason: 'Manifest weicht von kanonischer Serialisierung ab'
-    }
+    return { ok: false, reason: t('updater.reason.notCanonical') }
   }
 
   return matchDownloadedFile(manifest, info)

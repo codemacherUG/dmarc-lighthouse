@@ -1330,6 +1330,7 @@ export const en = {
   'updater.reason.shaMismatch': 'sha512 does not match the signed manifest ({file})',
   'updater.reason.fetchFailed': 'Could not load the manifest: {message}',
   'updater.reason.badSignature': 'Manifest signature is invalid',
+  'updater.reason.notCanonical': 'Manifest differs from its canonical serialization',
   'updater.notVerified': 'Update is not verified and will not be installed.',
   'updater.networkError':
     'Update server not reachable ({code}). Please check your network connection and try again later.',
