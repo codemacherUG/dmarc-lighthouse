@@ -1,5 +1,6 @@
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setLocale } from '../src/shared/i18n'
 import {
   matchDownloadedFile,
   parseUpdateManifest,
@@ -11,9 +12,9 @@ import { UPDATE_MANIFEST_PRODUCT } from '../src/main/update-trust'
 
 function keyPair(): { privateKey: KeyObject; publicKeySpkiB64: string } {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
-  const publicKeySpkiB64 = Buffer.from(
-    publicKey.export({ type: 'spki', format: 'der' })
-  ).toString('base64')
+  const publicKeySpkiB64 = Buffer.from(publicKey.export({ type: 'spki', format: 'der' })).toString(
+    'base64'
+  )
   return { privateKey, publicKeySpkiB64 }
 }
 
@@ -121,5 +122,47 @@ describe('update-manifest', () => {
       fetchText: async (url) => store.get(url) ?? ''
     })
     expect(rejected).toEqual({ ok: false, reason: 'Manifest-Signatur ungültig' })
+  })
+
+  describe('rejection reasons follow the app language', () => {
+    afterEach(() => setLocale('de'))
+
+    const manifest = {
+      schemaVersion: 1 as const,
+      product: UPDATE_MANIFEST_PRODUCT,
+      version: '1.0.16',
+      files: [{ name: 'dmarc-lighthouse-1.0.16-win-setup.exe', sha512: 'good==' }]
+    }
+    const download = {
+      version: '1.0.16',
+      downloadedFile: '/tmp/cache/dmarc-lighthouse-1.0.16-win-setup.exe',
+      files: [{ url: 'dmarc-lighthouse-1.0.16-win-setup.exe', sha512: 'tampered==' }],
+      sha512: 'tampered==',
+      path: 'dmarc-lighthouse-1.0.16-win-setup.exe'
+    }
+
+    it('explains a hash mismatch in English', () => {
+      setLocale('en')
+      expect(matchDownloadedFile(manifest, download)).toEqual({
+        ok: false,
+        reason: 'sha512 does not match the signed manifest (dmarc-lighthouse-1.0.16-win-setup.exe)'
+      })
+    })
+
+    it('explains a version mismatch in German', () => {
+      setLocale('de')
+      expect(matchDownloadedFile(manifest, { ...download, version: '1.0.17' })).toEqual({
+        ok: false,
+        reason: 'Manifest-Version 1.0.16 ≠ Update 1.0.17'
+      })
+    })
+
+    it('explains a broken manifest in English', () => {
+      setLocale('en')
+      expect(() => parseUpdateManifest('{')).toThrow('Update manifest is not valid JSON')
+      expect(() => parseUpdateManifest('{"schemaVersion":1,"product":"x","version":"1"}')).toThrow(
+        'Update manifest: files missing'
+      )
+    })
   })
 })

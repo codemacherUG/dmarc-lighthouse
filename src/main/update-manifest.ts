@@ -1,6 +1,8 @@
 import { createPublicKey, verify } from 'crypto'
 import { basename } from 'path'
 import type { UpdateDownloadedEvent } from 'electron-updater'
+import { t } from '../shared/i18n'
+import { readBodyCapped } from './http-body'
 import {
   UPDATE_MANIFEST_PRODUCT,
   UPDATE_MANIFEST_PUBLIC_KEY_SPKI_B64,
@@ -20,8 +22,7 @@ export interface UpdateManifest {
 }
 
 export type ManifestVerifyResult =
-  | { ok: true; manifest: UpdateManifest }
-  | { ok: false; reason: string }
+  { ok: true; manifest: UpdateManifest } | { ok: false; reason: string }
 
 function isNonEmptyString(v: unknown): v is string {
   return typeof v === 'string' && v.trim().length > 0
@@ -33,28 +34,28 @@ export function parseUpdateManifest(raw: string): UpdateManifest {
   try {
     data = JSON.parse(raw) as unknown
   } catch {
-    throw new Error('Update-Manifest ist kein gültiges JSON')
+    throw new Error(t('updater.reason.manifestNotJson'))
   }
   if (!data || typeof data !== 'object') {
-    throw new Error('Update-Manifest ungültig')
+    throw new Error(t('updater.reason.manifestInvalid'))
   }
   const obj = data as Record<string, unknown>
   if (obj.schemaVersion !== 1) {
-    throw new Error('Update-Manifest: unbekannte schemaVersion')
+    throw new Error(t('updater.reason.manifestSchema'))
   }
   if (!isNonEmptyString(obj.product) || !isNonEmptyString(obj.version)) {
-    throw new Error('Update-Manifest: product/version fehlen')
+    throw new Error(t('updater.reason.manifestFields', { fields: 'product/version' }))
   }
   if (!Array.isArray(obj.files) || obj.files.length === 0) {
-    throw new Error('Update-Manifest: files fehlen')
+    throw new Error(t('updater.reason.manifestFields', { fields: 'files' }))
   }
   const files: UpdateManifestFile[] = obj.files.map((entry, i) => {
     if (!entry || typeof entry !== 'object') {
-      throw new Error(`Update-Manifest: files[${i}] ungültig`)
+      throw new Error(t('updater.reason.manifestEntry', { index: i }))
     }
     const f = entry as Record<string, unknown>
     if (!isNonEmptyString(f.name) || !isNonEmptyString(f.sha512)) {
-      throw new Error(`Update-Manifest: files[${i}] name/sha512 fehlen`)
+      throw new Error(t('updater.reason.manifestFields', { fields: `files[${i}] name/sha512` }))
     }
     return { name: f.name.trim(), sha512: f.sha512.trim() }
   })
@@ -126,12 +127,12 @@ export function matchDownloadedFile(
   info: Pick<UpdateDownloadedEvent, 'version' | 'files' | 'downloadedFile' | 'sha512' | 'path'>
 ): ManifestVerifyResult {
   if (manifest.product !== UPDATE_MANIFEST_PRODUCT) {
-    return { ok: false, reason: `Unerwartetes product: ${manifest.product}` }
+    return { ok: false, reason: t('updater.reason.product', { product: manifest.product }) }
   }
   if (manifest.version !== info.version) {
     return {
       ok: false,
-      reason: `Manifest-Version ${manifest.version} ≠ Update ${info.version}`
+      reason: t('updater.reason.version', { manifest: manifest.version, update: info.version })
     }
   }
 
@@ -142,12 +143,9 @@ export function matchDownloadedFile(
   }
   if (info.path) candidates.set(fileUrlName(info.path), info.sha512)
   // Prefer hash reported for the exact downloaded basename; else first file.
-  const reportedSha =
-    candidates.get(downloadedName) ??
-    info.files?.[0]?.sha512 ??
-    info.sha512
+  const reportedSha = candidates.get(downloadedName) ?? info.files?.[0]?.sha512 ?? info.sha512
   if (!reportedSha) {
-    return { ok: false, reason: 'Keine sha512 vom Updater für die Datei' }
+    return { ok: false, reason: t('updater.reason.noSha') }
   }
 
   const entry =
@@ -157,19 +155,22 @@ export function matchDownloadedFile(
   if (!entry) {
     return {
       ok: false,
-      reason: `Datei ${downloadedName} fehlt im signierten Manifest`
+      reason: t('updater.reason.fileMissing', { file: downloadedName })
     }
   }
   if (entry.sha512 !== reportedSha) {
     return {
       ok: false,
-      reason: `sha512 stimmt nicht mit signiertem Manifest überein (${downloadedName})`
+      reason: t('updater.reason.shaMismatch', { file: downloadedName })
     }
   }
   return { ok: true, manifest }
 }
 
 export type FetchText = (url: string) => Promise<string>
+
+/** Manifest and signature are a few KB; refuse anything far larger. */
+const MANIFEST_MAX_BYTES = 1024 * 1024
 
 async function defaultFetchText(url: string): Promise<string> {
   const { appFetch } = await import('./http')
@@ -179,9 +180,11 @@ async function defaultFetchText(url: string): Promise<string> {
     redirect: 'follow'
   })
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status} für ${url}`)
+    throw new Error(`HTTP ${res.status}: ${url}`)
   }
-  return await res.text()
+  const { bytes, truncated } = await readBodyCapped(res, MANIFEST_MAX_BYTES)
+  if (truncated) throw new Error(`Response too large: ${url}`)
+  return bytes.toString('utf8')
 }
 
 /** Fetch manifest + detached signature from the trust host and validate against the download. */
@@ -202,11 +205,11 @@ export async function verifyDownloadedUpdate(
     ;[manifestUtf8, sigText] = await Promise.all([fetchText(jsonUrl), fetchText(sigUrl)])
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return { ok: false, reason: `Manifest nicht ladbar: ${message}` }
+    return { ok: false, reason: t('updater.reason.fetchFailed', { message }) }
   }
 
   if (!verifyManifestSignature(manifestUtf8, sigText, opts?.publicKeySpkiB64)) {
-    return { ok: false, reason: 'Manifest-Signatur ungültig' }
+    return { ok: false, reason: t('updater.reason.badSignature') }
   }
 
   let manifest: UpdateManifest
