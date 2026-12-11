@@ -39,6 +39,11 @@ import { loadSettings } from './settings'
 import { normalizeDkimSelector } from '../shared/dkim-selector'
 import { lookupMxDnsbl } from './dnsbl'
 import { appFetch } from './http'
+import { readBodyCapped } from './http-body'
+
+/** URLs come from the checked domain's DNS: never read more than this from them. */
+const BIMI_FETCH_MAX_BYTES = 1024 * 1024
+const BIMI_AUTHORITY_MAX_BYTES = 256 * 1024
 
 export { normalizeDkimSelector } from '../shared/dkim-selector'
 
@@ -471,7 +476,9 @@ async function validateBimiSvgUrl(locationRaw: string | null): Promise<BimiSvgVa
       headers: { accept: 'image/svg+xml, text/xml, */*' }
     })
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` }
-    const buf = Buffer.from(await res.arrayBuffer())
+    // Read a bit past the BIMI limit so an oversized logo still reports its real size.
+    const { bytes: buf, truncated } = await readBodyCapped(res, BIMI_FETCH_MAX_BYTES)
+    if (truncated) return validateBimiSvgContent('', BIMI_FETCH_MAX_BYTES + 1)
     if (buf.byteLength > BIMI_SVG_MAX_BYTES) {
       return validateBimiSvgContent('', buf.byteLength)
     }
@@ -494,8 +501,9 @@ async function validateBimiAuthorityUrl(
       headers: { accept: 'application/x-pem-file, text/plain, */*' }
     })
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` }
-    const text = await res.text()
-    return parseBimiAuthorityPem(text)
+    const { bytes, truncated } = await readBodyCapped(res, BIMI_AUTHORITY_MAX_BYTES)
+    if (truncated) return { ok: false, error: 'Certificate file too large' }
+    return parseBimiAuthorityPem(bytes.toString('utf8'))
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }

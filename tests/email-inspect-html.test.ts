@@ -71,5 +71,6 @@ body
     expect(html).not.toContain('<script>alert(1)</script>')
     expect(html).toContain('&lt;script&gt;')
     expect(html).toContain('&lt;img src=x&gt;')
+    expect(html).toContain("content=\"default-src 'none';")
   })
 })

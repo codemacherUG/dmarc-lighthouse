@@ -13,6 +13,7 @@ import type {
 } from '../shared/types'
 import { configureDnsEnvironment, resolveMxReliable, resolveTxtReliable } from './dns-env'
 import { appFetch, formatNetworkError } from './http'
+import { readBodyCapped } from './http-body'
 import { formatTlsa, queryTlsaWithMeta } from './dnswire'
 
 const POLICY_TIMEOUT_MS = 8000
@@ -48,10 +49,9 @@ async function fetchMtaStsPolicy(domain: string): Promise<{ text: string | null;
       headers: { accept: 'text/plain' }
     })
     if (!response.ok) return { text: null, error: `HTTP ${response.status}` }
-    const body = await response.text()
-    if (body.length > POLICY_MAX_BYTES)
-      return { text: null, error: t('main.transportPolicyTooBig') }
-    return { text: body }
+    const { bytes, truncated } = await readBodyCapped(response, POLICY_MAX_BYTES)
+    if (truncated) return { text: null, error: t('main.transportPolicyTooBig') }
+    return { text: bytes.toString('utf8') }
   } catch (err) {
     return { text: null, error: errorText(err) }
   } finally {

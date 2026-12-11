@@ -808,6 +808,12 @@ export function importSettingsFromBackup(backup: {
       )
       const provider: ProviderPreset =
         incoming.provider && incoming.provider in PROVIDER_PRESETS ? incoming.provider : 'custom'
+      // A backup can come from elsewhere: stored credentials only stay with the same login on
+      // the same server, never follow an account ID to another host or user.
+      const keepSecrets =
+        existing != null &&
+        existing.user.toLowerCase() === user.toLowerCase() &&
+        existing.host.toLowerCase() === host.toLowerCase()
       const merged: StoredAccount = {
         id: existing?.id ?? (incoming.id && incoming.id.trim() ? incoming.id.trim() : randomUUID()),
         name: String(incoming.name ?? '').trim(),
@@ -820,10 +826,10 @@ export function importSettingsFromBackup(backup: {
         mailbox,
         archiveMailbox: String(incoming.archiveMailbox ?? '').trim(),
         subjectFilter: String(incoming.subjectFilter ?? 'Report Domain'),
-        passwordEncrypted: existing?.passwordEncrypted,
-        refreshTokenEncrypted: existing?.refreshTokenEncrypted,
-        accessTokenEncrypted: existing?.accessTokenEncrypted,
-        accessTokenExpiresAt: existing?.accessTokenExpiresAt,
+        passwordEncrypted: keepSecrets ? existing.passwordEncrypted : undefined,
+        refreshTokenEncrypted: keepSecrets ? existing.refreshTokenEncrypted : undefined,
+        accessTokenEncrypted: keepSecrets ? existing.accessTokenEncrypted : undefined,
+        accessTokenExpiresAt: keepSecrets ? existing.accessTokenExpiresAt : undefined,
         markSeenAfterFetch: Boolean(incoming.markSeenAfterFetch)
       }
       if (existing) {

@@ -8,6 +8,10 @@ import type {
   ProblemSourceRow,
   VolumePoint
 } from './types'
+import { escapeHtml } from './html-escape'
+
+/** The document is self-contained: no scripts and no network, even if report data slipped through. */
+const PDF_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"
 
 export interface ManagementReportInput {
   result: AnalyzeResult
@@ -37,14 +41,6 @@ const COLORS = {
   other: '#8a94a6',
   grid: '#d7dce4',
   text: '#2b323d'
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
 }
 
 function intl(locale: AppLocale): string {
@@ -391,7 +387,9 @@ export function buildManagementReportHtml(input: ManagementReportInput): string 
   const generatedAt = input.generatedAt ?? new Date().toISOString()
   const period = input.month
     ? monthLabel(input.month, locale)
-    : `${day(aggregate.dateBegin, locale)} – ${day(aggregate.dateEnd, locale)}`
+    : aggregate.dateBegin || aggregate.dateEnd
+      ? `${day(aggregate.dateBegin, locale)} – ${day(aggregate.dateEnd, locale)}`
+      : '—'
   const domainLabel = input.domain ?? tr('pdf.allDomains')
   const deliveredFails = dashboard.problemSources.reduce((sum, s) => sum + s.count, 0)
   const findings = buildFindings({ result, domains: input.domains })
@@ -443,6 +441,7 @@ export function buildManagementReportHtml(input: ManagementReportInput): string 
 <html lang="${locale}">
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="${PDF_CSP}" />
 <title>${escapeHtml(tr('pdf.title'))} — ${escapeHtml(domainLabel)} — ${escapeHtml(period)}</title>
 <style>${STYLES}</style>
 </head>

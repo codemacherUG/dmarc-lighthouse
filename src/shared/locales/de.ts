@@ -964,6 +964,7 @@ export const de = {
   'enrichment.geoLiteDownloaded': 'GeoLite2 City und ASN wurden heruntergeladen.',
   'enrichment.rdapInvalidIp': 'Ungültige IP-Adresse.',
   'enrichment.rdapHttpError': 'RDAP-Fehler (HTTP {status}).',
+  'enrichment.rdapTooLarge': 'RDAP-Antwort zu groß.',
   'enrichment.rdapDisabled': 'RDAP ist in den Einstellungen deaktiviert.',
   'enrichment.preloadRestart':
     'API nicht geladen — bitte die App neu starten (Dev: npm run dev neu starten).',
@@ -1120,6 +1121,25 @@ export const de = {
   'dns.historyCorrelation':
     'Im letzten Report vom {reportDate}: Fail-Rate {after}% (vor der Änderung am {changeDate}: {before}%).',
   'dns.historyOpenCheck': 'DNS-Check öffnen',
+  'dns.drift.dmarc-changed': 'DMARC geändert',
+  'dns.drift.dmarc-changed.detail':
+    'Der DMARC-TXT-Record hat sich seit dem letzten Check verändert.',
+  'dns.drift.spf-changed': 'SPF geändert',
+  'dns.drift.spf-changed.detail': 'Der SPF-TXT-Record hat sich seit dem letzten Check verändert.',
+  'dns.drift.spf-include-removed': 'SPF include entfernt',
+  'dns.drift.spf-include-removed.detail': 'Entfernt: {includes}',
+  'dns.drift.dkim-key-added': 'Neuer DKIM-Key',
+  'dns.drift.dkim-key-removed': 'DKIM-Key entfernt',
+  'dns.drift.dkim-key-changed': 'DKIM-Key geändert',
+  'dns.drift.dkim.detail': 'Selector: {selector}',
+  'dns.drift.bimi-changed': 'BIMI geändert',
+  'dns.drift.bimi-changed.detail': 'Der BIMI-TXT-Record hat sich seit dem letzten Check verändert.',
+  'dns.drift.tls-rpt-changed': 'TLS-RPT geändert',
+  'dns.drift.tls-rpt-changed.detail':
+    'Der TLS-RPT-TXT-Record hat sich seit dem letzten Check verändert.',
+  'dns.drift.mta-sts-policy-changed': 'MTA-STS Policy geändert',
+  'dns.drift.mta-sts-policy-changed.detail':
+    'MTA-STS-TXT-Record oder Policy-Datei haben sich verändert.',
 
   'transport.title': 'Transport-Sicherheit',
   'transport.checking': 'Prüfe TLS-RPT, MTA-STS und DANE für {domain}…',
@@ -1353,6 +1373,18 @@ export const de = {
   'updater.releaseInfo': 'Aktuelle Release-Info: {version}',
   'updater.started': 'Update-Prüfung gestartet.',
   'updater.verifyFailed': 'Update abgelehnt — Signaturprüfung fehlgeschlagen: {reason}',
+  'updater.reason.manifestNotJson': 'Update-Manifest ist kein gültiges JSON',
+  'updater.reason.manifestInvalid': 'Update-Manifest ungültig',
+  'updater.reason.manifestSchema': 'Update-Manifest: unbekannte schemaVersion',
+  'updater.reason.manifestFields': 'Update-Manifest: {fields} fehlen',
+  'updater.reason.manifestEntry': 'Update-Manifest: files[{index}] ungültig',
+  'updater.reason.product': 'Unerwartetes product: {product}',
+  'updater.reason.version': 'Manifest-Version {manifest} ≠ Update {update}',
+  'updater.reason.noSha': 'Keine sha512 vom Updater für die Datei',
+  'updater.reason.fileMissing': 'Datei {file} fehlt im signierten Manifest',
+  'updater.reason.shaMismatch': 'sha512 stimmt nicht mit signiertem Manifest überein ({file})',
+  'updater.reason.fetchFailed': 'Manifest nicht ladbar: {message}',
+  'updater.reason.badSignature': 'Manifest-Signatur ungültig',
   'updater.notVerified': 'Update ist nicht verifiziert und wird nicht installiert.',
   'updater.networkError':
     'Update-Server nicht erreichbar ({code}). Bitte Netzwerkverbindung prüfen und später erneut versuchen.',

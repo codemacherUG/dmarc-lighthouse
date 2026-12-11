@@ -1,5 +1,6 @@
 import { isAuthorizedSender } from '../../shared/ipcidr'
 import type { CloudPrefix } from '../../shared/ipcidr'
+import { escapeHtml } from '../../shared/html-escape'
 import { getLocale, t } from '../../shared/i18n'
 import { matchSendingService } from '../../shared/sending-services'
 import type { IpInfo } from '../../shared/types'
@@ -20,13 +21,7 @@ export function formatRange(begin: string | null, end: string | null): string {
   return `${formatDate(begin)} – ${formatDate(end)}`
 }
 
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-}
+export { escapeHtml }
 
 function metaBadge(label: string, tooltip: string, variant = ''): string {
   const classes = ['badge', variant].filter(Boolean).join(' ')
@@ -55,12 +50,13 @@ export function formatIpMetaHtml(
 ): string {
   const meta = state.ipLabelCache.get(ip)
   const provider = resolveProviderLabel(meta, fallbackProvider)
-  const sendingService = matchSendingService(state.sendingServices, {
-    provider: meta?.provider ?? fallbackProvider ?? null,
-    domain: options?.sendingDomain ?? null,
-    ip,
-    asn: meta?.asn
-  }) ??
+  const sendingService =
+    matchSendingService(state.sendingServices, {
+      provider: meta?.provider ?? fallbackProvider ?? null,
+      domain: options?.sendingDomain ?? null,
+      ip,
+      asn: meta?.asn
+    }) ??
     (options?.sendingDomains ?? [options?.sendingDomain ?? null])
       .map((domain) =>
         matchSendingService(state.sendingServices, {

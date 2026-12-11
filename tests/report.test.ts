@@ -266,10 +266,18 @@ describe('buildManagementReportHtml', () => {
     expect(html.match(/<svg/g)?.length).toBe(5)
   })
 
+  it('forbids scripts and external resources in the PDF document', () => {
+    const html = buildManagementReportHtml({ result: analyzeFromReports([]), locale: 'en' })
+    expect(html).toContain(
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:" />`
+    )
+  })
+
   it('works without data and without a month', () => {
     const html = buildManagementReportHtml({ result: analyzeFromReports([]), locale: 'en' })
     expect(html).toContain('All domains')
     expect(html).toContain('No reports available for this period.')
+    expect(html).not.toContain('— – —')
   })
 
   it('escapes report content', () => {

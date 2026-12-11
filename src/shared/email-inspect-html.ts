@@ -6,6 +6,10 @@ import type {
   EmailInspectResult,
   EmailInspectStatus
 } from './types'
+import { escapeHtml } from './html-escape'
+
+/** The document is self-contained: no scripts and no network, even if report data slipped through. */
+const PDF_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"
 
 export interface EmailInspectReportInput {
   result: EmailInspectResult
@@ -21,14 +25,6 @@ const COLORS = {
   other: '#8a94a6',
   grid: '#d7dce4',
   text: '#2b323d'
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
 }
 
 function intl(locale: AppLocale): string {
@@ -245,6 +241,7 @@ export function buildEmailInspectReportHtml(input: EmailInspectReportInput): str
 <html lang="${locale}">
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="${PDF_CSP}" />
 <title>${escapeHtml(tr(locale, 'pdf.email.title'))} — ${escapeHtml(result.fileName)}</title>
 <style>${STYLES}</style>
 </head>

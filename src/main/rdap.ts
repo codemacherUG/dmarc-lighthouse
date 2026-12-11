@@ -2,6 +2,9 @@ import { isIP } from 'net'
 import type { RdapInfo } from '../shared/types'
 import { t } from '../shared/i18n'
 import { appFetch, formatNetworkError } from './http'
+import { readBodyCapped } from './http-body'
+
+const RDAP_MAX_BYTES = 2 * 1024 * 1024
 
 /**
  * Build the `/ip/{…}` path segment for RDAP.
@@ -120,7 +123,10 @@ export async function lookupRdap(ipRaw: string): Promise<RdapInfo> {
     if (!res.ok) {
       return emptyRdap(displayIp, t('enrichment.rdapHttpError', { status: String(res.status) }))
     }
-    const data = (await res.json()) as RdapResponse
+    // rdap.org redirects to the registry's server: cap what we read from it.
+    const { bytes, truncated } = await readBodyCapped(res, RDAP_MAX_BYTES)
+    if (truncated) return emptyRdap(displayIp, t('enrichment.rdapTooLarge'))
+    const data = JSON.parse(bytes.toString('utf8')) as RdapResponse
     if (data.errorCode) {
       return emptyRdap(displayIp, data.title || String(data.errorCode))
     }

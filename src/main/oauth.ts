@@ -4,6 +4,7 @@ import type { OAuthProvider } from '../shared/types'
 import { t } from '../shared/i18n'
 import { appFetch } from './http'
 import { openExternalSafe } from './open-external'
+import { escapeHtml } from '../shared/html-escape'
 
 export interface OAuthTokens {
   accessToken: string
@@ -64,14 +65,6 @@ function endpoints(provider: OAuthProvider, config: OAuthClientConfig): Provider
   }
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
 function htmlPage(title: string, body: string): string {
   const safeTitle = escapeHtml(title)
   const safeBody = escapeHtml(body)
@@ -93,6 +86,8 @@ async function startLoopback(): Promise<{
     settle = resolve
     fail = reject
   })
+  // The callback can fail before anyone awaits wait(): keep that from being an unhandled rejection.
+  codePromise.catch(() => undefined)
 
   const server = createServer((req, res) => {
     try {
@@ -100,6 +95,14 @@ async function startLoopback(): Promise<{
       if (url.pathname !== '/oauth/callback') {
         res.writeHead(404)
         res.end('Not found')
+        return
+      }
+      // Any local process or web page can call this port. Only a request carrying our
+      // state may end the login; anything else is answered and ignored.
+      const returnedState = url.searchParams.get('state')
+      if (returnedState !== state) {
+        res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(htmlPage('OAuth error', 'Invalid state'))
         return
       }
       const err = url.searchParams.get('error_description') || url.searchParams.get('error')
@@ -110,11 +113,10 @@ async function startLoopback(): Promise<{
         server.close()
         return
       }
-      const returnedState = url.searchParams.get('state')
       const code = url.searchParams.get('code')
-      if (!code || returnedState !== state) {
+      if (!code) {
         res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' })
-        res.end(htmlPage('OAuth error', 'Invalid state or missing code'))
+        res.end(htmlPage('OAuth error', 'Missing code'))
         fail?.(new Error(t('oauth.invalidCallback')))
         server.close()
         return

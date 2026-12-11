@@ -102,3 +102,12 @@ describe('formatIpMetaHtml', () => {
     expect(html).not.toContain('>Example Network</span>')
   })
 })
+
+describe('escapeHtml', () => {
+  it('escapes markup and both quote styles', async () => {
+    const { escapeHtml } = await import('../src/shared/html-escape')
+    expect(escapeHtml(`<a href="x" title='y'>Tom & Jerry</a>`)).toBe(
+      '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;Tom &amp; Jerry&lt;/a&gt;'
+    )
+  })
+})

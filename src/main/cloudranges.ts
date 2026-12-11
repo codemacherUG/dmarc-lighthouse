@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { matchCloudProvider, parseCidr, type CloudPrefix } from '../shared/ipcidr'
 import { appFetch } from './http'
+import { readBodyCapped } from './http-body'
 
 export type { CloudPrefix }
 export { matchCloudProvider, parseCidr }
@@ -13,6 +14,8 @@ interface StoredRanges {
 }
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000
+/** The published range lists are a few MB; far more means something is wrong. */
+const RANGES_MAX_BYTES = 32 * 1024 * 1024
 
 let memory: StoredRanges | null = null
 let loadPromise: Promise<void> | null = null
@@ -30,7 +33,9 @@ function rangesPath(): string {
 async function fetchText(url: string): Promise<string> {
   const res = await appFetch(url, { signal: AbortSignal.timeout(30_000) })
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`)
-  return res.text()
+  const { bytes, truncated } = await readBodyCapped(res, RANGES_MAX_BYTES)
+  if (truncated) throw new Error(`Response too large: ${url}`)
+  return bytes.toString('utf8')
 }
 
 async function fetchJson<T>(url: string): Promise<T> {

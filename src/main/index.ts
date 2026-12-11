@@ -31,7 +31,9 @@ import { t } from '../shared/i18n'
 import { applyAppIdentityBeforeReady, ensureSafeStorageIdentity } from './app-identity'
 import { fixPackagedExecEnv, relaunchApp } from './relaunch'
 import { openExternalSafe } from './open-external'
+import { guardNavigation } from './navigation-guard'
 import { configureDnsEnvironment } from './dns-env'
+import { escapeHtml } from '../shared/html-escape'
 
 if (process.platform === 'linux') {
   app.disableHardwareAcceleration()
@@ -124,6 +126,7 @@ function createWindow(): BrowserWindow {
     clearTrayAttention()
   })
 
+  guardNavigation(win.webContents)
   win.webContents.setWindowOpenHandler((details) => {
     void openExternalSafe(details.url).catch((err) => {
       console.error(err)
@@ -248,14 +251,6 @@ function thirdPartyNoticesPath(): string {
   return join(__dirname, '../../THIRD_PARTY_NOTICES.txt')
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
 /** Show notices in-app — shell.openPath often hangs on Linux and never resolves IPC. */
 async function openThirdPartyNoticesWindow(): Promise<{ ok: boolean; message: string }> {
   const target = thirdPartyNoticesPath()
@@ -327,6 +322,9 @@ async function openThirdPartyNoticesWindow(): Promise<{ ok: boolean; message: st
       nodeIntegration: false
     }
   })
+
+  guardNavigation(noticesWindow.webContents)
+  noticesWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
   noticesWindow.on('closed', () => {
     noticesWindow = null

@@ -1,4 +1,15 @@
+import { get } from 'node:http'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+/** GET without connection reuse: each login starts a new loopback server on the same port. */
+function getStatus(url: URL): Promise<number> {
+  return new Promise((resolve, reject) => {
+    get(url, { agent: false }, (res) => {
+      res.resume()
+      res.on('end', () => resolve(res.statusCode ?? 0))
+    }).on('error', reject)
+  })
+}
 
 const appFetch = vi.fn()
 const openExternalSafe = vi.fn()
@@ -82,6 +93,64 @@ describe('oauth', () => {
     expect(bodyParams.get('grant_type')).toBe('authorization_code')
     expect(bodyParams.get('code')).toBe('auth-code-123')
     expect(bodyParams.get('code_verifier')).toBeTruthy()
+  })
+
+  it('ignores callbacks without the matching state instead of aborting the login', async () => {
+    const { authorizeInteractive } = await import('../src/main/oauth')
+    const answers: number[] = []
+
+    openExternalSafe.mockImplementation(async (authUrl: string) => {
+      const parsed = new URL(authUrl)
+      const callback = new URL(parsed.searchParams.get('redirect_uri')!)
+      const forged = new URL(callback)
+      forged.searchParams.set('error', 'access_denied')
+      answers.push(await getStatus(forged))
+      const wrongState = new URL(callback)
+      wrongState.searchParams.set('state', 'guessed')
+      wrongState.searchParams.set('code', 'attacker-code')
+      answers.push(await getStatus(wrongState))
+      const real = new URL(callback)
+      real.searchParams.set('state', parsed.searchParams.get('state')!)
+      real.searchParams.set('code', 'real-code')
+      answers.push(await getStatus(real))
+    })
+    appFetch.mockImplementation(async (url: string) =>
+      url.includes('userinfo')
+        ? jsonResponse({ email: 'user@example.com' })
+        : jsonResponse({ access_token: 'a', refresh_token: 'r', expires_in: 3600 })
+    )
+
+    await authorizeInteractive('google', {
+      googleClientId: 'id',
+      googleClientSecret: '',
+      microsoftClientId: ''
+    })
+
+    expect(answers).toEqual([400, 400, 200])
+    const tokenCall = appFetch.mock.calls.find((c) => String(c[0]).includes('/token'))
+    expect(new URLSearchParams((tokenCall![1] as { body: string }).body).get('code')).toBe(
+      'real-code'
+    )
+  })
+
+  it('ends the login when the provider reports an error with the right state', async () => {
+    const { authorizeInteractive } = await import('../src/main/oauth')
+    openExternalSafe.mockImplementation(async (authUrl: string) => {
+      const parsed = new URL(authUrl)
+      const callback = new URL(parsed.searchParams.get('redirect_uri')!)
+      callback.searchParams.set('state', parsed.searchParams.get('state')!)
+      callback.searchParams.set('error', 'access_denied')
+      await getStatus(callback)
+    })
+
+    await expect(
+      authorizeInteractive('google', {
+        googleClientId: 'id',
+        googleClientSecret: '',
+        microsoftClientId: ''
+      })
+    ).rejects.toThrow('access_denied')
+    expect(appFetch).not.toHaveBeenCalled()
   })
 
   it('includes client_secret in Google refresh_token request when configured', async () => {

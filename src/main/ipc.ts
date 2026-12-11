@@ -87,6 +87,11 @@ export interface RegisterIpcHooks {
   openThirdPartyNoticesWindow: () => Promise<{ ok: boolean; message: string }>
 }
 
+/** Text field from an imported backup: other types would break service matching later. */
+function optionalString(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
+
 export function registerIpc(hooks: RegisterIpcHooks): void {
   ipcMain.handle('app:getVersion', () => app.getVersion())
 
@@ -215,12 +220,13 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
       if (Array.isArray(raw.sendingServices)) {
         for (const svc of raw.sendingServices) {
           if (!svc || typeof svc !== 'object' || typeof svc.provider !== 'string') continue
+          if (!svc.provider.trim()) continue
           upsertSendingService({
             id: typeof svc.id === 'string' ? svc.id : undefined,
             provider: svc.provider,
-            domain: svc.domain ?? null,
-            cidr: svc.cidr ?? null,
-            asn: typeof svc.asn === 'number' ? svc.asn : null,
+            domain: optionalString(svc.domain),
+            cidr: optionalString(svc.cidr),
+            asn: typeof svc.asn === 'number' && Number.isInteger(svc.asn) ? svc.asn : null,
             status:
               svc.status === 'known' ||
               svc.status === 'unknown' ||
@@ -228,8 +234,8 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
               svc.status === 'investigate'
                 ? svc.status
                 : 'known',
-            note: svc.note ?? null,
-            team: svc.team ?? null
+            note: optionalString(svc.note),
+            team: optionalString(svc.team)
           })
         }
       }
@@ -421,7 +427,10 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
   })
 
   ipcMain.handle('dns:check', async (_event, domain: string, selectors?: string[]) => {
-    const result = await checkDomainDns(domain, selectors ?? [])
+    const result = await checkDomainDns(
+      typeof domain === 'string' ? domain : '',
+      Array.isArray(selectors) ? selectors.filter((s) => typeof s === 'string') : []
+    )
     recordDnsHistory(result)
     upsertDnsHealthCache(result.domain, result)
     return result
