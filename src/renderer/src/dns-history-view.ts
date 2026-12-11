@@ -1,3 +1,4 @@
+import { describeDnsDrift } from '../../shared/dns-drift'
 import { t } from '../../shared/i18n'
 import type { DnsHistoryResult } from '../../shared/types'
 import { escapeHtml, formatDate } from './format'
@@ -16,7 +17,7 @@ export function renderDnsHistory(
     parts.push(
       escapeHtml(
         t('dns.historyLastDrift', {
-          title: latestDrift.title,
+          title: describeDnsDrift(latestDrift).title,
           date: formatDate(latestDrift.checkedAt)
         })
       )
@@ -39,28 +40,28 @@ export function renderDnsHistory(
       ? `<details class="dns-history-details"${options.changesOpen ? ' open' : ''}><summary>${escapeHtml(
           t('dns.historyShowChanges', { count: history.drifts.length })
         )}</summary><ol class="dns-history-events">${history.drifts
-          .map(
-            (event) =>
-              `<li><span class="dns-history-date">${escapeHtml(
-                formatDate(event.checkedAt)
-              )}</span><strong>${escapeHtml(event.title)}</strong><div>${escapeHtml(event.detail)}</div>${
-                event.before !== null || event.after !== null
-                  ? `<dl class="dns-history-values">${
-                      event.before !== null
-                        ? `<dt>${escapeHtml(t('dns.historyBefore'))}</dt><dd><pre>${escapeHtml(
-                            event.before
-                          )}</pre></dd>`
-                        : ''
-                    }${
-                      event.after !== null
-                        ? `<dt>${escapeHtml(t('dns.historyAfter'))}</dt><dd><pre>${escapeHtml(
-                            event.after
-                          )}</pre></dd>`
-                        : ''
-                    }</dl>`
-                  : ''
-              }</li>`
-          )
+          .map((event) => {
+            const text = describeDnsDrift(event)
+            return `<li><span class="dns-history-date">${escapeHtml(
+              formatDate(event.checkedAt)
+            )}</span><strong>${escapeHtml(text.title)}</strong><div>${escapeHtml(text.detail)}</div>${
+              event.before !== null || event.after !== null
+                ? `<dl class="dns-history-values">${
+                    event.before !== null
+                      ? `<dt>${escapeHtml(t('dns.historyBefore'))}</dt><dd><pre>${escapeHtml(
+                          event.before
+                        )}</pre></dd>`
+                      : ''
+                  }${
+                    event.after !== null
+                      ? `<dt>${escapeHtml(t('dns.historyAfter'))}</dt><dd><pre>${escapeHtml(
+                          event.after
+                        )}</pre></dd>`
+                      : ''
+                  }</dl>`
+                : ''
+            }</li>`
+          })
           .join('')}</ol></details>`
       : ''
   return `<div class="dns-history"><strong>${escapeHtml(t('dns.historyTitle'))}</strong><ul>${parts

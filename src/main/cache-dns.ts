@@ -1,3 +1,4 @@
+import { spfIncludes } from '../shared/dns-drift'
 import { createHash } from 'crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type {
@@ -88,16 +89,6 @@ function lines(values: string[]): string | null {
   return values.length > 0 ? values.join('\n') : null
 }
 
-function spfIncludes(records: string[]): string[] {
-  const includes = new Set<string>()
-  for (const record of records) {
-    for (const match of record.matchAll(/(?:^|\s)include:([^\s]+)/gi)) {
-      if (match[1]) includes.add(match[1].toLowerCase())
-    }
-  }
-  return [...includes].sort()
-}
-
 function dkimRecordsBySelector(result: DnsCheckResult): Map<string, string> {
   const out = new Map<string, string>()
   for (const item of result.dkim.selectors) {
@@ -168,7 +159,12 @@ function detectDnsDrifts(before: DnsCheckResult, after: DnsCheckResult): Pending
 
   const beforeDkim = dkimRecordsBySelector(before)
   const afterDkim = dkimRecordsBySelector(after)
-  const selectors = [...new Set([...beforeDkim.keys(), ...afterDkim.keys()])].sort()
+  // A selector the new check did not query (disabled, or a check without selectors) says
+  // nothing about its key: only report a removal when the selector was looked up again.
+  const queriedAfter = new Set(after.dkim.selectors.map((item) => item.selector))
+  const selectors = [...new Set([...beforeDkim.keys(), ...afterDkim.keys()])]
+    .filter((selector) => queriedAfter.has(selector))
+    .sort()
   for (const selector of selectors) {
     const oldRecord = beforeDkim.get(selector) ?? null
     const newRecord = afterDkim.get(selector) ?? null

@@ -791,6 +791,44 @@ describe('sqlite cache', () => {
     expect(getDnsHistory('example.com').snapshots).toHaveLength(2)
   })
 
+  it('reports a removed DKIM key only when the selector was looked up again', () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-cache-'))
+    setCacheUserDataForTests(dir)
+    const base = { dmarc: 'v=DMARC1; p=reject', spf: 'v=spf1 -all' }
+
+    recordDnsHistory(
+      dnsResult({
+        ...base,
+        checkedAt: '2026-08-19T08:00:00.000Z',
+        dkim: [
+          { selector: 's1', record: 'v=DKIM1; p=one' },
+          { selector: 's2', record: 'v=DKIM1; p=two' }
+        ]
+      })
+    )
+    // s2 was disabled: the next check no longer queries it.
+    recordDnsHistory(
+      dnsResult({
+        ...base,
+        checkedAt: '2026-08-19T09:00:00.000Z',
+        dkim: [{ selector: 's1', record: 'v=DKIM1; p=one' }]
+      })
+    )
+    expect(getDnsHistory('example.com').drifts).toEqual([])
+
+    // s1 is queried again and has no record any more: a real removal.
+    recordDnsHistory(
+      dnsResult({
+        ...base,
+        checkedAt: '2026-08-19T10:00:00.000Z',
+        dkim: [{ selector: 's1', record: null }]
+      })
+    )
+    expect(
+      getDnsHistory('example.com').drifts.map((event) => [event.kind, event.selector])
+    ).toEqual([['dkim-key-removed', 's1']])
+  })
+
   it('correlates a DNS drift with a later DMARC fail-rate increase', () => {
     dir = mkdtempSync(join(tmpdir(), 'dmarc-cache-'))
     setCacheUserDataForTests(dir)
