@@ -90,11 +90,6 @@ export function defaultDmarcMailbox(domain: string): string {
   return d ? `dmarc@${d}` : ''
 }
 
-/** @deprecated use defaultDmarcMailbox */
-export function defaultRuaMailbox(domain: string): string {
-  return defaultDmarcMailbox(domain)
-}
-
 function splitAddresses(raw: string): string[] {
   return [
     ...new Set(

@@ -1,4 +1,4 @@
-import type { AnalyzeResult, NamedBucket, ReportRow } from '../shared/types'
+import type { AnalyzeResult, ReportRow } from '../shared/types'
 import { reportToAggregateXml, reportZipBasename } from './report-xml'
 import { zipSingleFile } from './zip'
 
@@ -141,17 +141,5 @@ export function exportReportsCsv(result: AnalyzeResult): string {
     }
   }
 
-  return lines.join('\n')
-}
-
-export function exportBucketsCsv(title: string, rows: NamedBucket[]): string {
-  const lines = [`# ${title}`, 'name,count,passing,failing,passRate,label,provider']
-  for (const r of rows) {
-    lines.push(
-      [r.name, r.count, r.passing, r.failing, r.passRate, r.label ?? '', r.provider ?? '']
-        .map(csvEscape)
-        .join(',')
-    )
-  }
   return lines.join('\n')
 }

@@ -105,18 +105,6 @@ function isHealthyForwardingOverride(rec: SerializedRecord): boolean {
   })
 }
 
-/**
- * Recipient-scanner re-injection: the hop after inline scanning.
- * Unlike mailbox forwarding, DKIM usually does not survive, so DMARC fails too.
- * Reject/quarantine stays visible — that is enforcement, not scanner echo.
- */
-export function isScannerNoiseAuthPattern(rec: SerializedRecord): boolean {
-  if (rec.passesDmarc) return false
-  const disp = (rec.disposition ?? 'none').toLowerCase()
-  if (disp === 'reject' || disp === 'quarantine') return false
-  return (rec.spfResult ?? '').toLowerCase() === 'fail'
-}
-
 /** True when the IP is listed or its PTR matches the configured scanner-noise hosts. */
 export function isScannerNoiseIpInfo(
   info: (Pick<IpInfo, 'ptr'> & Partial<Pick<IpInfo, 'ip'>>) | null | undefined,

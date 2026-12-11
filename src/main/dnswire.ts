@@ -68,11 +68,6 @@ export function isTruncatedDnsResponse(buf: Buffer): boolean {
   return (buf.readUInt16BE(2) & 0x0200) !== 0
 }
 
-export function isAuthenticatedDnsResponse(buf: Buffer): boolean {
-  if (buf.length < 4) return false
-  return (buf.readUInt16BE(2) & 0x0020) !== 0
-}
-
 export function decodeTlsaResponse(buf: Buffer): DecodedTlsaResponse {
   if (buf.length < 12) throw new Error('Short DNS response')
   const flags = buf.readUInt16BE(2)
@@ -227,9 +222,4 @@ export async function queryTlsaWithMeta(
     return decodeTlsaResponse(tcpMsg)
   }
   return decodeTlsaResponse(udpMsg)
-}
-
-/** One UDP query (with TCP fallback on TC=1) against a usable system resolver; resolves empty when nothing answers. */
-export async function queryTlsa(name: string, timeoutMs = 4000): Promise<TlsaRecord[]> {
-  return (await queryTlsaWithMeta(name, timeoutMs)).records
 }
