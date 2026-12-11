@@ -466,7 +466,9 @@ export function parseBimiAuthorityPem(pemText: string, now = Date.now()): BimiAu
   }
 }
 
-async function validateBimiSvgUrl(locationRaw: string | null): Promise<BimiSvgValidation | null> {
+export async function validateBimiSvgUrl(
+  locationRaw: string | null
+): Promise<BimiSvgValidation | null> {
   if (!locationRaw) return null
   const url = normalizeBimiHttpsUrl(locationRaw)
   if (!url) return { ok: false, error: 'Invalid HTTPS URL' }
@@ -488,7 +490,7 @@ async function validateBimiSvgUrl(locationRaw: string | null): Promise<BimiSvgVa
   }
 }
 
-async function validateBimiAuthorityUrl(
+export async function validateBimiAuthorityUrl(
   authorityRaw: string | null
 ): Promise<BimiAuthorityValidation | null> {
   const trimmed = (authorityRaw ?? '').trim()
