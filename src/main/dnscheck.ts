@@ -44,6 +44,14 @@ import { readBodyCapped } from './http-body'
 /** URLs come from the checked domain's DNS: never read more than this from them. */
 const BIMI_FETCH_MAX_BYTES = 1024 * 1024
 const BIMI_AUTHORITY_MAX_BYTES = 256 * 1024
+/** A DNS message is at most 64 KB; the JSON form of one answer stays well below. */
+const DOH_MAX_BYTES = 64 * 1024
+
+async function readDohBody(response: Response): Promise<Buffer> {
+  const { bytes, truncated } = await readBodyCapped(response, DOH_MAX_BYTES)
+  if (truncated) throw new Error('DNSSEC resolver response exceeds 64 KB')
+  return bytes
+}
 
 export { normalizeDkimSelector } from '../shared/dkim-selector'
 
@@ -88,7 +96,10 @@ function dnssecResolverUrl(settings: GlobalSettings): URL {
   return new URL(settings.dnssecResolverUrl)
 }
 
-async function checkDnssec(domain: string, settings: GlobalSettings): Promise<DnssecCheckResult> {
+export async function checkDnssec(
+  domain: string,
+  settings: GlobalSettings
+): Promise<DnssecCheckResult> {
   const url = dnssecResolverUrl(settings)
   const resolver = url.hostname
   try {
@@ -112,7 +123,7 @@ async function checkDnssec(domain: string, settings: GlobalSettings): Promise<Dn
           error: `DNSSEC resolver returned HTTP ${response.status}`
         }
       }
-      return parseDnssecWireResponse(Buffer.from(await response.arrayBuffer()), resolver)
+      return parseDnssecWireResponse(await readDohBody(response), resolver)
     }
     url.searchParams.set('name', domain)
     url.searchParams.set('type', 'SOA')
@@ -128,7 +139,10 @@ async function checkDnssec(domain: string, settings: GlobalSettings): Promise<Dn
         error: `DNSSEC resolver returned HTTP ${response.status}`
       }
     }
-    return parseDnssecResponse((await response.json()) as DnssecDohResponse, resolver)
+    return parseDnssecResponse(
+      JSON.parse((await readDohBody(response)).toString('utf8')) as DnssecDohResponse,
+      resolver
+    )
   } catch (err) {
     return { status: 'error', resolver, error: err instanceof Error ? err.message : String(err) }
   }
