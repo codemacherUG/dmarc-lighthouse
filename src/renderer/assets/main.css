@@ -2392,21 +2392,6 @@ tr.ip-meta-row .ip-meta {
   font-weight: 600;
 }
 
-.table-card-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin-bottom: 0.5rem;
-}
-
-.table-card-heading h2 {
-  margin: 0;
-}
-
-.table-card-heading .hint {
-  margin: 0;
-}
-
 .ptr {
   font-family: var(--mono);
   word-break: break-all;
@@ -4284,114 +4269,6 @@ html[data-theme='dark'] .ip-map .leaflet-tile-pane {
   color: var(--bad);
 }
 
-.builder-dns-result,
-.builder-suggestions,
-.builder-analyze-stats,
-.builder-analyze-recs {
-  margin-top: 12px;
-}
-
-.builder-suggestion {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px;
-  margin-top: 10px;
-  background: color-mix(in srgb, var(--bg) 55%, var(--bg-panel));
-}
-
-.builder-suggestion dl {
-  margin: 8px 0;
-  display: grid;
-  gap: 8px;
-}
-
-.builder-suggestion dt {
-  font-size: 0.8rem;
-  color: var(--muted);
-  margin: 0 0 2px;
-}
-
-.builder-suggestion dd {
-  margin: 0;
-  word-break: break-word;
-}
-
-.builder-monitor-status {
-  margin-top: 12px;
-}
-
-.builder-progress {
-  margin-top: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--line);
-  overflow: hidden;
-}
-
-.builder-progress-bar {
-  height: 100%;
-  width: 0;
-  background: var(--accent);
-  transition: width 0.2s ease;
-}
-
-.builder-setup-box {
-  margin-top: 16px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-
-.builder-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.builder-stat-grid .stat-label {
-  display: block;
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
-.builder-stat-grid .stat-value {
-  display: block;
-  font-size: 1.15rem;
-  font-weight: 600;
-  margin-top: 2px;
-}
-
-.builder-rec-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.builder-rec {
-  padding: 10px 12px;
-  border-radius: 8px;
-  border-left: 3px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 55%, var(--bg-panel));
-}
-
-.builder-rec.action {
-  border-left-color: var(--accent);
-}
-
-.builder-rec.warn {
-  border-left-color: var(--warn);
-}
-
-.builder-rec.ok {
-  border-left-color: var(--ok);
-}
-
-.builder-rec.info {
-  border-left-color: var(--other);
-}
-
 #create-mailbox-dialog,
 #import-target-dialog {
   width: min(440px, calc(100vw - 32px));
@@ -4591,10 +4468,6 @@ html[data-theme='dark'] .ip-map .leaflet-tile-pane {
 
   .builder-steps li span:not(.builder-step-index) {
     display: none;
-  }
-
-  .builder-stat-grid {
-    grid-template-columns: 1fr;
   }
 }
 
