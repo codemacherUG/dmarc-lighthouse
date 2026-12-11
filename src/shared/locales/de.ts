@@ -439,6 +439,8 @@ export const de = {
   'settings.host': 'Host',
   'settings.port': 'Port',
   'settings.tls': 'TLS / SSL',
+  'settings.tlsHint':
+    'An: direkt verschlüsselt (meist Port 993). Aus: Verbindung wird per STARTTLS verschlüsselt (meist Port 143); Server ohne STARTTLS werden abgelehnt.',
   'settings.user': 'Benutzer',
   'settings.authMode': 'Anmeldung',
   'settings.authPassword': 'Passwort / App-Passwort',

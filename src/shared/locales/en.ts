@@ -439,6 +439,8 @@ export const en = {
   'settings.host': 'Host',
   'settings.port': 'Port',
   'settings.tls': 'TLS / SSL',
+  'settings.tlsHint':
+    'On: encrypted from the start (usually port 993). Off: the connection is encrypted with STARTTLS (usually port 143); servers without STARTTLS are refused.',
   'settings.user': 'Username',
   'settings.authMode': 'Sign-in',
   'settings.authPassword': 'Password / app password',
