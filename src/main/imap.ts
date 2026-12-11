@@ -155,7 +155,7 @@ function createClient(settings: ImapConnectionInput): ImapFlow {
       ? { user: settings.user, accessToken: settings.accessToken }
       : { user: settings.user, pass: settings.password ?? '' }
 
-  return new ImapFlow({
+  const client = new ImapFlow({
     host: settings.host,
     port: settings.port,
     secure: settings.secure,
@@ -165,6 +165,13 @@ function createClient(settings: ImapConnectionInput): ImapFlow {
     connectionTimeout: 30_000,
     greetingTimeout: 30_000
   })
+  // After connect, imapflow reports socket failures (reset, timeout) as an 'error'
+  // event; without a listener Node throws it and the main process crashes. The
+  // command in flight still rejects, so the caller sees the failure.
+  client.on('error', (err: unknown) => {
+    console.warn('[imap] Connection error:', formatImapError(err))
+  })
+  return client
 }
 
 function normalizeMailbox(path: string): string {
