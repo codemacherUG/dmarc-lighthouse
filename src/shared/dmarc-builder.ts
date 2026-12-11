@@ -1,7 +1,7 @@
 import { externalReportTargets, REPORT_AUTH_RECORD_VALUE } from './dmarc-report-auth'
 
 export type DmarcPolicy = 'none' | 'quarantine' | 'reject'
-export type AlignmentMode = 'r' | 's'
+type AlignmentMode = 'r' | 's'
 /** `same` = omit `sp=` (inherits organizational policy). */
 export type SubdomainPolicyOption = 'same' | DmarcPolicy
 export type FailureOption = '0' | '1' | 'd' | 's'
@@ -33,12 +33,12 @@ export interface DmarcBuilderInput {
   aspf: AlignmentMode
 }
 
-export interface DmarcTag {
+interface DmarcTag {
   key: string
   value: string
 }
 
-export interface DmarcRecordResult {
+interface DmarcRecordResult {
   domain: string
   host: string
   type: 'TXT'
@@ -101,7 +101,7 @@ function splitAddresses(raw: string): string[] {
   ]
 }
 
-export function normalizeMailto(raw: string): string {
+function normalizeMailto(raw: string): string {
   const value = raw.trim()
   if (!value) return ''
   if (/^(mailto|https?):/i.test(value)) return value
@@ -112,7 +112,7 @@ export function normalizePolicy(value: unknown): DmarcPolicy {
   return value === 'quarantine' || value === 'reject' ? value : 'none'
 }
 
-export function normalizeAlignment(value: unknown): AlignmentMode {
+function normalizeAlignment(value: unknown): AlignmentMode {
   return value === 's' ? 's' : 'r'
 }
 
@@ -129,11 +129,11 @@ export function normalizeFo(values: unknown): FailureOption[] {
   return filtered.length > 0 ? filtered : ['0']
 }
 
-export function normalizeTesting(value: unknown): boolean {
+function normalizeTesting(value: unknown): boolean {
   return value === true || value === 'y'
 }
 
-export function normalizePsd(value: unknown): boolean {
+function normalizePsd(value: unknown): boolean {
   return value === true || value === 'y'
 }
 

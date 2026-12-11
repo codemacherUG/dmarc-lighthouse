@@ -32,7 +32,7 @@ const TRANSIENT_NET_CODES = new Set([
 
 const MAX_DETAIL_LENGTH = 200
 
-export interface UpdateErrorInfo {
+interface UpdateErrorInfo {
   /** Connectivity problem that is worth retrying and not worth a red banner. */
   transient: boolean
   /** Network error code (e.g. `ERR_NETWORK_CHANGED`, `ENOTFOUND`) when one was found. */

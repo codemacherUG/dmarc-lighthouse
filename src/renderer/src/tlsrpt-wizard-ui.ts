@@ -216,7 +216,7 @@ function requestDnsTemplate(): Promise<void> {
   return templateDeduper.run(domain, loadDnsTemplate)
 }
 
-export function openTlsrptBuilder(initialDomain?: string): void {
+function openTlsrptBuilder(initialDomain?: string): void {
   fillForm({ ...DEFAULT_TLSRPT_BUILDER_INPUT })
   const domain = suggestInitialWizardDomain(initialDomain)
   if (domain) {

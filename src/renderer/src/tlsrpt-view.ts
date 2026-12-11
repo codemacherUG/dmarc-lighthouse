@@ -60,7 +60,7 @@ export function renderTlsRpt(result: AnalyzeResult | null): void {
     rows.join('') || `<tr class="empty"><td colspan="7">${escapeHtml(t('tlsRpt.empty'))}</td></tr>`
 }
 
-export function openTlsRptDetails(reportIndex: number, policyIndex: number): void {
+function openTlsRptDetails(reportIndex: number, policyIndex: number): void {
   const report = state.viewResult?.tlsRptReports[reportIndex]
   const policy = report?.policies[policyIndex]
   if (!report || !policy) return
@@ -113,7 +113,7 @@ export function openTlsRptDetails(reportIndex: number, policyIndex: number): voi
   tlsRptDetailDialog.showModal()
 }
 
-export function openTlsRptDetailsFromRow(row: HTMLTableRowElement): void {
+function openTlsRptDetailsFromRow(row: HTMLTableRowElement): void {
   const reportIndex = Number(row.dataset.reportIndex)
   const policyIndex = Number(row.dataset.policyIndex)
   if (Number.isInteger(reportIndex) && Number.isInteger(policyIndex)) {

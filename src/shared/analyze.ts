@@ -41,7 +41,7 @@ export function isGoogleIpInfo(
 }
 
 /** Which mailbox-noise family enrichment assigned, if any. */
-export function mailboxNoiseProviderFromInfo(
+function mailboxNoiseProviderFromInfo(
   info: MailboxIpInfo | null | undefined
 ): MailboxNoiseProvider | null {
   if (!info) return null
@@ -340,7 +340,7 @@ export function buildProblemSources(reports: ReportRow[], limit = 200): ProblemS
     .slice(0, limit)
 }
 
-export type ProblemSourceIpInfo = Pick<IpInfo, 'asn' | 'provider' | 'cloudProvider'>
+type ProblemSourceIpInfo = Pick<IpInfo, 'asn' | 'provider' | 'cloudProvider'>
 
 function problemSourceNetworkKey(info: ProblemSourceIpInfo | null | undefined): string | null {
   if (info?.asn != null) return `as:${info.asn}`
@@ -437,7 +437,7 @@ export function normalizeDispositionFilter(value: unknown): DispositionFilter {
 }
 
 /** True when the applied disposition (or forensic Delivery-Result) is reject. */
-export function isRejectDisposition(value: string | null | undefined): boolean {
+function isRejectDisposition(value: string | null | undefined): boolean {
   const v = (value ?? '').trim().toLowerCase()
   return v === 'reject' || v === 'rejected'
 }
@@ -601,7 +601,7 @@ function rangeCutoff(range: DateRangePreset): Date | null {
 }
 
 /** Midnight-local cutoff for "last N days" windows (dashboard presets & Ampel). */
-export function daysAgoCutoff(days: number): Date {
+function daysAgoCutoff(days: number): Date {
   const d = new Date()
   d.setHours(0, 0, 0, 0)
   d.setDate(d.getDate() - days)

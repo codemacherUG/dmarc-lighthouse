@@ -15,7 +15,7 @@ import { readBodyCapped } from './http-body'
 /** One IP's geo record is well under a kilobyte. */
 const ONLINE_GEO_MAX_BYTES = 64 * 1024
 
-export interface GeoLookupResult {
+interface GeoLookupResult {
   country: string | null
   countryCode: string | null
   city: string | null
@@ -77,7 +77,7 @@ async function ensureReaders(): Promise<void> {
 }
 
 /** Reload mmdb readers after a download. */
-export async function reloadGeoLiteReaders(): Promise<void> {
+async function reloadGeoLiteReaders(): Promise<void> {
   readersLoadedForDir = null
   cityReader = null
   asnReader = null

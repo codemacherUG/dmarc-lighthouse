@@ -126,7 +126,7 @@ export function evaluateTransportSecurity(
 }
 
 /** Warn this many days before an MX certificate runs out. */
-export const MX_CERT_EXPIRY_WARN_DAYS = 14
+const MX_CERT_EXPIRY_WARN_DAYS = 14
 
 /**
  * Grade one live MX session. Without MTA-STS or DANE, senders use opportunistic TLS

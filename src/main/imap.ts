@@ -35,7 +35,7 @@ import { t } from '../shared/i18n'
 import { resolveIps } from './ipinfo'
 import { groupNewSendingSources } from '../shared/sending-services'
 
-export type ProgressCallback = (progress: AnalyzeProgress) => void
+type ProgressCallback = (progress: AnalyzeProgress) => void
 
 interface MailboxFetchResult {
   reports: ReportRow[]

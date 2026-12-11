@@ -22,9 +22,9 @@ import type {
 /** Reports older than this add little to a rollout decision. */
 export const ROLLOUT_WINDOW_DAYS = 30
 /** Below this volume a percentage says nothing about the next step. */
-export const ROLLOUT_MIN_MESSAGES = 100
+const ROLLOUT_MIN_MESSAGES = 100
 
-export type RolloutStageId =
+type RolloutStageId =
   'monitor' | 'quarantinePartial' | 'quarantineFull' | 'rejectPartial' | 'rejectFull'
 
 interface StageDef {
@@ -57,7 +57,7 @@ const LADDER: StageDef[] = [
   { id: 'rejectFull', policy: 'reject', testing: false, minDays: 14, maxRiskRate: 0.5 }
 ]
 
-export interface RolloutMetrics {
+interface RolloutMetrics {
   domain: string
   windowDays: number
   reportCount: number
@@ -78,21 +78,21 @@ export interface RolloutMetrics {
   lastSeen: string | null
 }
 
-export interface RolloutRiskSource {
+interface RolloutRiskSource {
   sourceIp: string
   count: number
   category: FailCategory
   headerFrom: string | null
 }
 
-export type RolloutWhatIfScenarioId = 'reject' | 'strictDkim' | 'subdomainReject'
+type RolloutWhatIfScenarioId = 'reject' | 'strictDkim' | 'subdomainReject'
 export type RolloutSimulationMode = 'off' | RolloutWhatIfScenarioId
 
-export interface RolloutWhatIfAffectedSource extends RolloutRiskSource {
+interface RolloutWhatIfAffectedSource extends RolloutRiskSource {
   shareRate: number
 }
 
-export interface RolloutWhatIfFixPlan {
+interface RolloutWhatIfFixPlan {
   sourceCount: number
   messageCount: number
   riskRateAfter: number
@@ -106,7 +106,7 @@ export interface RolloutWhatIfScenario {
   fixPlan: RolloutWhatIfFixPlan | null
 }
 
-export interface RolloutCurrentPolicy {
+interface RolloutCurrentPolicy {
   found: boolean
   policy: DmarcPolicy | null
   /** @deprecated Historical per RFC 9989; kept only to recognize older records already on a partial rollout. */
@@ -118,7 +118,7 @@ export interface RolloutCurrentPolicy {
   dkimOk: boolean | null
 }
 
-export type RolloutBlockerKey =
+type RolloutBlockerKey =
   | 'dnsPending'
   | 'noRecord'
   | 'noRua'
@@ -135,7 +135,7 @@ export interface RolloutBlocker {
   limit?: number
 }
 
-export type RolloutStepState = 'done' | 'current' | 'next' | 'later'
+type RolloutStepState = 'done' | 'current' | 'next' | 'later'
 
 export interface RolloutStep {
   id: RolloutStageId
@@ -161,7 +161,7 @@ export interface RolloutAssessment {
   plan: RolloutStep[]
 }
 
-export interface RolloutInput {
+interface RolloutInput {
   domain: string
   reports: ReportRow[]
   dns?: DnsCheckResult | null

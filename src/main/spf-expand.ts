@@ -45,7 +45,7 @@ export function spfIpMechanismToCidr(kind: 'ip4' | 'ip6', value: string): string
   return normalizeAuthorizedSenderEntry(raw.includes('/') ? raw : `${raw}/128`)
 }
 
-export type ExpandSpfOptions = {
+type ExpandSpfOptions = {
   /** When set, use this as the root SPF record instead of looking it up via DNS. */
   record?: string | null
   /** Optional DNS resolver overrides for deterministic unit tests. */
@@ -68,7 +68,7 @@ function collectSubtreeCidrs(node: SpfLookupTreeNode): string[] {
 /**
  * Derive actionable optimization hints from an expanded SPF lookup tree.
  */
-export function buildSpfOptimizationHints(
+function buildSpfOptimizationHints(
   tree: SpfLookupTreeNode,
   totalLookups: number
 ): SpfOptimizationHint[] {

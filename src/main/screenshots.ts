@@ -291,6 +291,6 @@ export function wantsScreenshotCapture(): boolean {
   )
 }
 
-export function wantsFullAppCapture(): boolean {
+function wantsFullAppCapture(): boolean {
   return process.argv.includes('--capture-full-app')
 }

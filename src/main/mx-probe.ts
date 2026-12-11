@@ -17,7 +17,7 @@ const MAX_MX_HOSTS = 5
 const MAX_REPLY_BYTES = 64 * 1024
 const DAY_MS = 86_400_000
 
-export interface SmtpReply {
+interface SmtpReply {
   code: number
   lines: string[]
 }

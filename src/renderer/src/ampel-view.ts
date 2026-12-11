@@ -50,7 +50,7 @@ let toolbarBound = false
 let ampelDelegationBound = false
 
 /** Select a domain option case-insensitively (Ampel domains are lowercased). */
-export function selectDomainFilter(domain: string): void {
+function selectDomainFilter(domain: string): void {
   const wanted = domain.trim().toLowerCase()
   const match = [...filterDomainEl.options].find((o) => o.value.toLowerCase() === wanted)
   if (!match && domain.trim()) {

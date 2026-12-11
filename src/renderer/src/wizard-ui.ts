@@ -252,7 +252,7 @@ async function loadDnsTemplate(): Promise<void> {
   }
 }
 
-export function openBuilder(initialDomain?: string): void {
+function openBuilder(initialDomain?: string): void {
   fillForm({ ...DEFAULT_BUILDER_INPUT })
   const domain = suggestInitialWizardDomain(initialDomain)
   if (domain) {

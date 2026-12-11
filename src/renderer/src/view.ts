@@ -164,7 +164,7 @@ function syncWidgetCollapsedDom(widgetId: string): void {
 }
 
 /** Expand a dashboard widget if collapsed and scroll it smoothly into view. */
-export function jumpToWidget(widgetId: string, subSelector?: string): void {
+function jumpToWidget(widgetId: string, subSelector?: string): void {
   const widget = document.querySelector<HTMLElement>(`.dashboard-widget[data-widget="${widgetId}"]`)
   if (!widget) return
   if (isWidgetCollapsed(widgetId)) {
@@ -875,7 +875,7 @@ function syncFilterResetButton(): void {
   btnFilterReset.disabled = !hasActiveFilters()
 }
 
-export function resetFilters(): void {
+function resetFilters(): void {
   const noiseWasOn = filterHideMailboxNoiseEl.checked
   filterRangeEl.value = DEFAULT_DATE_RANGE
   filterFromEl.value = ''
@@ -943,7 +943,7 @@ function ensureSimulationDomain(): void {
 }
 
 /** Filter dashboard to the volume-chart day, or restore the previous range on a second click. */
-export function filterVolumeByDay(date: string): void {
+function filterVolumeByDay(date: string): void {
   if (!DAY_RE.test(date)) return
   const already =
     filterRangeEl.value === 'custom' && filterFromEl.value === date && filterToEl.value === date

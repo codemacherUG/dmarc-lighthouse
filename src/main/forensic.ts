@@ -13,7 +13,7 @@ function normalizeHeaderKey(key: string): string {
 }
 
 /** Unfold and parse simple RFC 5322 header blocks into a map. */
-export function parseHeaderBlock(raw: string): Map<string, string> {
+function parseHeaderBlock(raw: string): Map<string, string> {
   const unfolded = raw.replace(/\r\n[ \t]+/g, ' ').replace(/\n[ \t]+/g, ' ')
   const map = new Map<string, string>()
   for (const line of unfolded.split(/\r?\n/)) {

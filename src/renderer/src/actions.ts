@@ -77,7 +77,7 @@ function syncDnsDomainFromAccount(): void {
   dnsDomainEl.value = selected && domains.includes(selected) ? selected : ''
 }
 
-export async function switchActiveAccount(id: string): Promise<void> {
+async function switchActiveAccount(id: string): Promise<void> {
   applySettings(await window.api.setActiveAccount(id))
   state.selectedReportId = null
   clearDrill()

@@ -9,20 +9,19 @@ import {
   updateManifestUrls
 } from './update-trust'
 
-export interface UpdateManifestFile {
+interface UpdateManifestFile {
   name: string
   sha512: string
 }
 
-export interface UpdateManifest {
+interface UpdateManifest {
   schemaVersion: 1
   product: string
   version: string
   files: UpdateManifestFile[]
 }
 
-export type ManifestVerifyResult =
-  { ok: true; manifest: UpdateManifest } | { ok: false; reason: string }
+type ManifestVerifyResult = { ok: true; manifest: UpdateManifest } | { ok: false; reason: string }
 
 function isNonEmptyString(v: unknown): v is string {
   return typeof v === 'string' && v.trim().length > 0
@@ -167,7 +166,7 @@ export function matchDownloadedFile(
   return { ok: true, manifest }
 }
 
-export type FetchText = (url: string) => Promise<string>
+type FetchText = (url: string) => Promise<string>
 
 /** Manifest and signature are a few KB; refuse anything far larger. */
 const MANIFEST_MAX_BYTES = 1024 * 1024

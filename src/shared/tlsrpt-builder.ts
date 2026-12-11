@@ -11,12 +11,12 @@ export interface TlsRptBuilderInput {
   rua: string
 }
 
-export interface TlsRptTag {
+interface TlsRptTag {
   key: string
   value: string
 }
 
-export interface TlsRptRecordResult {
+interface TlsRptRecordResult {
   domain: string
   host: string
   type: 'TXT'
@@ -61,7 +61,7 @@ export function normalizeTlsRptUri(raw: string): string | null {
   return `mailto:${addr}`
 }
 
-export function parseTlsRptUris(raw: string): string[] {
+function parseTlsRptUris(raw: string): string[] {
   return splitAddresses(raw)
     .map(normalizeTlsRptUri)
     .filter((uri): uri is string => Boolean(uri))

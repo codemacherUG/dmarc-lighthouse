@@ -124,7 +124,7 @@ function resolveOnPath(cmd: string): string | null {
   return first || null
 }
 
-export function resolveChrome(): string | null {
+function resolveChrome(): string | null {
   for (const candidate of chromeCandidates()) {
     const resolved = resolveOnPath(candidate)
     if (resolved) return resolved
@@ -247,7 +247,7 @@ function hostUsable(host?: BrowserWindow | null): host is BrowserWindow {
  * Linux prefers system Chrome because Electron's print compositor cannot
  * create shared memory here. Other platforms try Electron first.
  */
-export async function renderHtmlToPdf(html: string, host?: BrowserWindow | null): Promise<Buffer> {
+async function renderHtmlToPdf(html: string, host?: BrowserWindow | null): Promise<Buffer> {
   let release: () => void = () => undefined
   const previous = pdfLock
   pdfLock = new Promise<void>((resolve) => {
@@ -286,7 +286,7 @@ export async function renderHtmlToPdf(html: string, host?: BrowserWindow | null)
   }
 }
 
-export interface PdfReportOptions {
+interface PdfReportOptions {
   /** Covered month as `YYYY-MM`; without it the data range is shown. */
   month?: string
   domain?: string | null
@@ -354,7 +354,7 @@ export function forensicInPeriod(
 }
 
 /** One domain's slice of a monthly run — the mailbox is only the source, not the subject. */
-export interface DomainReportSlice {
+interface DomainReportSlice {
   domain: string
   reports: ReportRow[]
   forensicReports: ForensicReportRow[]

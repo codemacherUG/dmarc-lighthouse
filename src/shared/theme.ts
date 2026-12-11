@@ -1,6 +1,6 @@
 export type AppTheme = 'light' | 'dark' | 'auto'
 
-export type ResolvedTheme = 'light' | 'dark'
+type ResolvedTheme = 'light' | 'dark'
 
 export function normalizeTheme(value: unknown): AppTheme {
   return value === 'light' || value === 'dark' || value === 'auto' ? value : 'auto'

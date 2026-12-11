@@ -23,7 +23,7 @@ import { state, type DrillFilters } from './state'
 
 const NEW_SENDING_SOURCES_WIDGET_ID = 'newSendingSources'
 
-export interface NewSourcesViewDeps {
+interface NewSourcesViewDeps {
   domainsForIp: (ip: string) => string[]
   setDrillFilter: (key: keyof DrillFilters, value: string) => void
   openIpDetail: (ip: string) => void

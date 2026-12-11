@@ -57,7 +57,7 @@ export function suggestInitialWizardDomain(explicitDomain?: string): string {
 }
 
 /** Scroll the horizontal step indicator so the active step stays centered. */
-export function centerActiveWizardStep(list: HTMLElement): void {
+function centerActiveWizardStep(list: HTMLElement): void {
   const active = list.querySelector<HTMLElement>('li.active')
   if (!active) return
   const listRect = list.getBoundingClientRect()

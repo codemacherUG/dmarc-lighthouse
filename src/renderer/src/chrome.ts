@@ -93,7 +93,7 @@ export function setStatus(message: string, kind: StatusKind = ''): void {
 
 type UpdateBannerAction = 'none' | 'download' | 'install'
 
-export function showUpdateBanner(text: string, action: UpdateBannerAction = 'none'): void {
+function showUpdateBanner(text: string, action: UpdateBannerAction = 'none'): void {
   updateBannerText.textContent = text
   updateBanner.classList.remove('hidden', 'error')
   updateBanner.classList.toggle('ready', action !== 'none')
@@ -102,13 +102,13 @@ export function showUpdateBanner(text: string, action: UpdateBannerAction = 'non
   btnUpdateInstall.classList.toggle('hidden', action !== 'install')
 }
 
-export function hideUpdateBanner(): void {
+function hideUpdateBanner(): void {
   updateBanner.classList.add('hidden')
   btnUpdateDownload.classList.add('hidden')
   btnUpdateInstall.classList.add('hidden')
 }
 
-export function applyUpdateStatus(payload: UpdateStatusPayload): void {
+function applyUpdateStatus(payload: UpdateStatusPayload): void {
   switch (payload.status) {
     case 'checking':
       updateCheckStatusEl.textContent = t('update.checking')

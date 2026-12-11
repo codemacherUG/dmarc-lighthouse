@@ -299,7 +299,7 @@ function requestDnsTemplate(): Promise<void> {
   return templateDeduper.run(domain, loadDnsTemplate)
 }
 
-export function openMtaStsBuilder(initialDomain?: string): void {
+function openMtaStsBuilder(initialDomain?: string): void {
   fillForm({ ...DEFAULT_MTA_STS_BUILDER_INPUT })
   mtaStsBuilderRenewIdEl.checked = false
   const domain = suggestInitialWizardDomain(initialDomain)

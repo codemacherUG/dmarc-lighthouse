@@ -1,6 +1,6 @@
 import { ipSortKey } from '../../shared/ipcidr'
 
-export type SortDir = 'asc' | 'desc'
+type SortDir = 'asc' | 'desc'
 
 export interface SortState<K extends string = string> {
   key: K

@@ -84,7 +84,7 @@ export async function openDnsHistory(domain: string): Promise<void> {
   }
 }
 
-export function showDomainSettingsTab(tab: 'dkim' | 'senders'): void {
+function showDomainSettingsTab(tab: 'dkim' | 'senders'): void {
   const dkimActive = tab === 'dkim'
   domainDkimTabButton.classList.toggle('active', dkimActive)
   domainDkimTabButton.setAttribute('aria-selected', String(dkimActive))

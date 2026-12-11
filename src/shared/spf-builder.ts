@@ -19,12 +19,12 @@ export interface SpfBuilderInput {
   all: SpfAllQualifier
 }
 
-export interface SpfTerm {
+interface SpfTerm {
   key: string
   value: string
 }
 
-export interface SpfRecordResult {
+interface SpfRecordResult {
   domain: string
   host: string
   type: 'TXT'
@@ -58,13 +58,13 @@ function splitLines(raw: string): string[] {
 }
 
 /** Hostnames allowed in include:/a:/mx: (may contain underscores). */
-export function isSpfDnsName(value: string): boolean {
+function isSpfDnsName(value: string): boolean {
   const v = value.trim().toLowerCase().replace(/\.$/, '')
   return Boolean(v) && /^[a-z0-9_]([a-z0-9._-]*[a-z0-9_])?$/i.test(v)
 }
 
 /** Validates an RFC 7208 `<domain-spec>` (DNS hostname or hostname with SPF macros). */
-export function isValidSpfDomainSpec(value: string): boolean {
+function isValidSpfDomainSpec(value: string): boolean {
   const v = value.trim().replace(/\.$/, '')
   if (!v) return false
   const macroReplaced = v.replace(/%(?:\{[slodiphcrtv][0-9]*r?[.\-+,/_=]*\}|%|-|_)/gi, 'a')
@@ -179,7 +179,7 @@ function stripInclude(raw: string): string {
     .replace(/\.$/, '')
 }
 
-export function normalizeSpfBuilderInput(input: SpfBuilderInput): SpfBuilderInput {
+function normalizeSpfBuilderInput(input: SpfBuilderInput): SpfBuilderInput {
   return {
     domain: normalizeDomain(input.domain),
     includes: input.includes.map(stripInclude).filter(isSpfDnsName),
@@ -299,7 +299,7 @@ export function listToLines(list: readonly string[]): string {
  * Order-independent mechanism fingerprint.
  * Strips default `+` qualifiers so `+a` ≡ `a`, ignores mechanism order.
  */
-export function normalizeSpfMechanisms(record: string): string[] {
+function normalizeSpfMechanisms(record: string): string[] {
   const out: string[] = []
   for (const raw of record
     .trim()

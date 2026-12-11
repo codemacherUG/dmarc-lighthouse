@@ -1,5 +1,5 @@
 /** Body of a response read up to a limit; servers chosen by DNS data must not exhaust memory. */
-export interface CappedBody {
+interface CappedBody {
   bytes: Buffer
   /** True when the body was longer than the limit; `bytes` then holds only the first part. */
   truncated: boolean

@@ -50,7 +50,7 @@ import {
 } from './settings'
 import { checkTransportSecurity } from './transport'
 
-export interface SchedulerHooks {
+interface SchedulerHooks {
   getMainWindow: () => BrowserWindow | null
   notify: (body: string) => void
   markTrayAttentionIfHidden: () => void

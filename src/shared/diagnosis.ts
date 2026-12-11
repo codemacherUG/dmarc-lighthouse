@@ -8,9 +8,9 @@ import { isRelaxedAligned } from './domain'
 import { categorizeFailure } from './analyze'
 import type { FailCategory, SenderKind, SerializedRecord } from './types'
 
-export type DiagnosisVerdict = 'likelyLegit' | 'possiblyLegit' | 'suspicious' | 'forwarded'
+type DiagnosisVerdict = 'likelyLegit' | 'possiblyLegit' | 'suspicious' | 'forwarded'
 
-export type DiagnosisAction =
+type DiagnosisAction =
   | 'checkDkimSigning'
   | 'checkSpfAlignment'
   | 'fixSpfAuth'
@@ -22,7 +22,7 @@ export type DiagnosisAction =
   | 'noAction'
 
 /** Raw (unaligned) auth_results facts for one mechanism, plus its alignment. */
-export interface AuthMechanismFacts {
+interface AuthMechanismFacts {
   /** Domain the mechanism authenticated (auth_results), if any. */
   domain: string | null
   /** Raw pass/fail from auth_results, when known ("pass" | "fail" | "none" | ...). */

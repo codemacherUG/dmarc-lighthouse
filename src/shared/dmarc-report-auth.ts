@@ -1,9 +1,9 @@
 import { organizationalDomain } from './domain'
 
-export type DmarcReportTag = 'rua' | 'ruf'
+type DmarcReportTag = 'rua' | 'ruf'
 
 /** A report destination outside the policy domain's organizational domain. */
-export interface ExternalReportTarget {
+interface ExternalReportTarget {
   /** Host part of the `mailto:` report address. */
   host: string
   /** Tags that name this host. */
@@ -16,7 +16,7 @@ export interface ExternalReportTarget {
 export const REPORT_AUTH_RECORD_VALUE = 'v=DMARC1'
 
 /** Upper bound on lookups for one record; real records name one or two destinations. */
-export const MAX_EXTERNAL_REPORT_TARGETS = 10
+const MAX_EXTERNAL_REPORT_TARGETS = 10
 
 /** Host of a `mailto:` report URI, without the optional `!10m` size limit; null for other schemes. */
 export function reportUriHost(uri: string): string | null {

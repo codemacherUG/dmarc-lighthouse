@@ -17,12 +17,12 @@ export interface BimiBuilderInput {
   authority: string
 }
 
-export interface BimiTag {
+interface BimiTag {
   key: string
   value: string
 }
 
-export interface BimiRecordResult {
+interface BimiRecordResult {
   domain: string
   selector: string
   host: string
@@ -31,13 +31,13 @@ export interface BimiRecordResult {
   tags: BimiTag[]
 }
 
-export interface ParsedBimiRecord {
+interface ParsedBimiRecord {
   found: boolean
   location: string | null
   authority: string | null
 }
 
-export type BimiDmarcPrereq = 'ok' | 'missing' | 'policy' | 'pct'
+type BimiDmarcPrereq = 'ok' | 'missing' | 'policy' | 'pct'
 
 export const DEFAULT_BIMI_BUILDER_INPUT: BimiBuilderInput = {
   domain: '',

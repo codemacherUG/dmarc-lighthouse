@@ -2,14 +2,14 @@ import { isValidDomain, normalizeDomain } from './dmarc-builder'
 import { listToLines, linesToList } from './spf-builder'
 import { parseMtaStsPolicy, parseMtaStsTxt } from './transport'
 
-export type MtaStsMode = 'none' | 'testing' | 'enforce'
+type MtaStsMode = 'none' | 'testing' | 'enforce'
 export type MtaStsBuilderStep = 'domain' | 'policy' | 'result'
 
 export const MTA_STS_BUILDER_STEPS: MtaStsBuilderStep[] = ['domain', 'policy', 'result']
 
 /** RFC 8461: max_age is 1–31557600 seconds (~1 year). */
-export const MTA_STS_MAX_AGE_MIN = 1
-export const MTA_STS_MAX_AGE_MAX = 31_557_600
+const MTA_STS_MAX_AGE_MIN = 1
+const MTA_STS_MAX_AGE_MAX = 31_557_600
 /** RFC 8461 recommends at least two weeks; one week is the practical floor. */
 export const MTA_STS_MAX_AGE_DEFAULT = 604_800
 
@@ -26,14 +26,14 @@ export interface MtaStsBuilderInput {
   id: string
 }
 
-export interface MtaStsDnsRecord {
+interface MtaStsDnsRecord {
   domain: string
   host: string
   type: 'TXT'
   value: string
 }
 
-export interface MtaStsRecordResult {
+interface MtaStsRecordResult {
   domain: string
   dns: MtaStsDnsRecord
   policyText: string
@@ -75,11 +75,11 @@ export function isMtaStsMxPattern(value: string): boolean {
   return isValidDomain(v)
 }
 
-export function normalizeMxPattern(raw: string): string {
+function normalizeMxPattern(raw: string): string {
   return raw.trim().toLowerCase().replace(/\.$/, '')
 }
 
-export function normalizeMtaStsBuilderInput(input: MtaStsBuilderInput): MtaStsBuilderInput {
+function normalizeMtaStsBuilderInput(input: MtaStsBuilderInput): MtaStsBuilderInput {
   return {
     domain: normalizeDomain(input.domain),
     mode: normalizeMtaStsMode(input.mode),
@@ -95,7 +95,7 @@ export function generateMtaStsId(date = new Date()): string {
   return `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}`
 }
 
-export function isValidMtaStsId(value: string): boolean {
+function isValidMtaStsId(value: string): boolean {
   return /^[A-Za-z0-9]{1,32}$/.test(value.trim())
 }
 

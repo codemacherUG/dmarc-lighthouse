@@ -90,7 +90,7 @@ const APPLE_V4_RANGES = toV4Ranges(['17.42.0.0/16', '17.57.0.0/16', '17.58.0.0/1
  */
 export const MAILBOX_NOISE_PROVIDERS = ['google', 'microsoft', 'yahoo', 'apple', 'other'] as const
 export type MailboxNoiseProvider = (typeof MAILBOX_NOISE_PROVIDERS)[number]
-export type MailboxIpFamily = Exclude<MailboxNoiseProvider, 'other'>
+type MailboxIpFamily = Exclude<MailboxNoiseProvider, 'other'>
 
 export const DEFAULT_MAILBOX_NOISE_PROVIDERS = MAILBOX_NOISE_PROVIDERS.join(',')
 
@@ -152,7 +152,7 @@ function ipv6MatchesPrefixes(ip: string, prefixes: string[]): boolean {
   return false
 }
 
-export function isMailboxNoiseProvider(value: string): value is MailboxNoiseProvider {
+function isMailboxNoiseProvider(value: string): value is MailboxNoiseProvider {
   return (MAILBOX_NOISE_PROVIDERS as readonly string[]).includes(value)
 }
 
@@ -166,7 +166,7 @@ export function parseMailboxNoiseProviders(text: string): Set<MailboxNoiseProvid
   return set
 }
 
-export function mailboxIpFamily(ip: string): MailboxIpFamily | null {
+function mailboxIpFamily(ip: string): MailboxIpFamily | null {
   const trimmed = ip.trim()
   if (!trimmed) return null
   if (trimmed.includes(':')) {

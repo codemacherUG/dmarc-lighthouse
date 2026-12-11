@@ -44,7 +44,7 @@ import {
   upsertSendingServiceInDb
 } from './cache-enrichment'
 
-export interface CacheMeta {
+interface CacheMeta {
   accountKey: string
   lastUid: number
   /** UIDVALIDITY of the primary mailbox (resets `lastUid` if the server recreates the mailbox). */
@@ -1088,7 +1088,7 @@ export function mergeTlsRptReports(
   return [...map.values()].sort((a, b) => b.dateEnd.localeCompare(a.dateEnd))
 }
 
-export interface ImportCacheResult {
+interface ImportCacheResult {
   addedReports: number
   updatedReports: number
   addedForensic: number

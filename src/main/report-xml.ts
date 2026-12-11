@@ -104,7 +104,7 @@ ${records}
 }
 
 /** Safe basename fragment for ZIP / XML filenames. */
-export function sanitizeReportFilenamePart(value: string): string {
+function sanitizeReportFilenamePart(value: string): string {
   return (
     value
       .trim()

@@ -204,14 +204,14 @@ type AuthResolver = Pick<
 > &
   Partial<Pick<ReturnType<typeof createResolverForServers>, 'resolveMx'>>
 
-export interface AuthoritativeNs {
+interface AuthoritativeNs {
   zone: string
   names: string[]
   servers: string[]
 }
 
 /** Find NS for the domain or a parent zone, then resolve those names to IPs. */
-export async function findAuthoritativeNs(domain: string): Promise<AuthoritativeNs | null> {
+async function findAuthoritativeNs(domain: string): Promise<AuthoritativeNs | null> {
   configureDnsEnvironment()
   for (const zone of ancestorZones(domain)) {
     try {
@@ -334,7 +334,7 @@ export async function checkReportAuthorization(
   )
 }
 
-export interface ParsedDkimKeyInfo {
+interface ParsedDkimKeyInfo {
   found: boolean
   revoked: boolean
   keyType: string
@@ -454,7 +454,7 @@ async function checkDkimSelector(
 
 const BIMI_FETCH_TIMEOUT_MS = 5000
 
-export function parseBimiAuthorityPem(pemText: string, now = Date.now()): BimiAuthorityValidation {
+function parseBimiAuthorityPem(pemText: string, now = Date.now()): BimiAuthorityValidation {
   const match =
     /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/.exec(pemText)?.[0] ?? null
   if (!match) {

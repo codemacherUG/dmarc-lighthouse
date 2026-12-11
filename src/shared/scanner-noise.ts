@@ -184,7 +184,7 @@ export function suggestScannerNoiseEntry(
 }
 
 /** True when `entry` is already covered by the parsed list. */
-export function scannerNoiseEntryCovered(
+function scannerNoiseEntryCovered(
   entry: string,
   matchers: readonly ScannerNoiseMatcher[]
 ): boolean {

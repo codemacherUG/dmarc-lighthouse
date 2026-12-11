@@ -45,7 +45,7 @@ export type UpdateStatusPayload =
   /** `silent`: transient connectivity problem during the automatic check — status line only, no banner. */
   | { status: 'error'; message: string; silent?: boolean }
 
-export interface ProviderDefaults {
+interface ProviderDefaults {
   host: string
   port: number
   secure: boolean
@@ -268,7 +268,7 @@ export interface AnalyzeProgress {
   message?: string
 }
 
-export interface SerializedReason {
+interface SerializedReason {
   type: string | null
   comment: string | null
 }
@@ -434,7 +434,7 @@ export interface DashboardData {
 }
 
 /** Outcome of a local file import. */
-export interface ImportSummary {
+interface ImportSummary {
   /** Reports newly stored in the cache. */
   added: number
   /** Reports that replaced an already cached report with the same ID. */
@@ -588,7 +588,7 @@ export interface DkimSelectorCheck {
   error?: string
 }
 
-export type DnsResolverMode = 'authoritative' | 'recursive'
+type DnsResolverMode = 'authoritative' | 'recursive'
 
 export interface DnsResolverInfo {
   mode: DnsResolverMode
@@ -598,7 +598,7 @@ export interface DnsResolverInfo {
   nameservers: string[]
 }
 
-export type DnssecStatus = 'validated' | 'unsigned' | 'error'
+type DnssecStatus = 'validated' | 'unsigned' | 'error'
 
 export interface DnssecCheckResult {
   /** DNSSEC validation result from a validating recursive resolver. */
@@ -798,7 +798,7 @@ export interface DaneMxCheck {
   error?: string
 }
 
-export interface DaneCheck {
+interface DaneCheck {
   mx: DaneMxCheck[]
   error?: string
 }
@@ -966,7 +966,7 @@ export interface EmailInspectResult {
 export type EmailInspectResponse =
   { ok: true; result: EmailInspectResult } | { ok: false; message: string }
 
-export type SpfTreeNodeKind =
+type SpfTreeNodeKind =
   'root' | 'include' | 'redirect' | 'a' | 'mx' | 'exists' | 'ptr' | 'ip4' | 'ip6' | 'invalid'
 
 export interface SpfLookupTreeNode {
@@ -994,9 +994,9 @@ export interface SpfLookupTreeNode {
   children: SpfLookupTreeNode[]
 }
 
-export type SpfOptimizationSeverity = 'error' | 'warn' | 'info'
+type SpfOptimizationSeverity = 'error' | 'warn' | 'info'
 
-export type SpfOptimizationCode =
+type SpfOptimizationCode =
   | 'syntax-error'
   | 'multiple-records'
   | 'lookup-limit-exceeded'

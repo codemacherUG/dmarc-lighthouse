@@ -399,7 +399,7 @@ async function loadDnsTemplate(): Promise<void> {
   }
 }
 
-export function openSpfBuilder(initialDomain?: string): void {
+function openSpfBuilder(initialDomain?: string): void {
   fillForm({ ...DEFAULT_SPF_BUILDER_INPUT })
   const domain = suggestInitialWizardDomain(initialDomain)
   if (domain) spfBuilderDomainEl.value = domain

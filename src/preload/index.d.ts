@@ -30,7 +30,7 @@ import type {
   SendingServiceInput
 } from '../shared/types'
 
-export interface DmarcLighthouseApi {
+interface DmarcLighthouseApi {
   loadSettings: () => Promise<SettingsPublic>
   saveAccount: (input: AccountSettingsInput) => Promise<SettingsPublic>
   deleteAccount: (id: string) => Promise<SettingsPublic>

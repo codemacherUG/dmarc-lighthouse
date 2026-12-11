@@ -81,7 +81,7 @@ import { checkTransportSecurity } from './transport'
 import { probeMxTls } from './mx-probe'
 import { optionalString, sendingServiceInput, stringArg, stringListArg } from './ipc-input'
 
-export interface RegisterIpcHooks {
+interface RegisterIpcHooks {
   getMainWindow: () => BrowserWindow | null
   updateTray: () => void
   openThirdPartyNoticesWindow: () => Promise<{ ok: boolean; message: string }>

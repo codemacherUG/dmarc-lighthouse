@@ -14,7 +14,7 @@ export type AmpelStatusFilter = 'all' | 'bad' | 'warn' | 'ok'
 
 export type DomainToolAction = 'dmarc' | 'spf' | 'tlsrpt' | 'mtaSts' | 'bimi' | 'rollout' | 'dkim'
 
-export interface DashboardUiState {
+interface DashboardUiState {
   range: DateRangePreset
   disposition: DispositionFilter
   domain: string

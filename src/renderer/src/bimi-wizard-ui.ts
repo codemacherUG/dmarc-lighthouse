@@ -267,7 +267,7 @@ function requestDnsTemplate(): Promise<void> {
   return templateDeduper.run(key, loadDnsTemplate)
 }
 
-export function openBimiBuilder(initialDomain?: string): void {
+function openBimiBuilder(initialDomain?: string): void {
   fillForm({ ...DEFAULT_BIMI_BUILDER_INPUT })
   const domain = suggestInitialWizardDomain(initialDomain)
   if (domain) bimiBuilderDomainEl.value = domain

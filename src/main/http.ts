@@ -3,7 +3,7 @@ import { formatNetworkError } from './network-error'
 
 export { formatNetworkError }
 
-export type AppFetchInit = RequestInit & {
+type AppFetchInit = RequestInit & {
   bypassCustomProtocolHandlers?: boolean
 }
 

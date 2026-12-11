@@ -68,7 +68,7 @@ export function listSendingServicesInDb(database: DatabaseSync): SendingService[
   return rows.map(rowToSendingService)
 }
 
-export type HistoricalSendingSource = {
+type HistoricalSendingSource = {
   account_key: string
   source_ip: string
   domain: string | null

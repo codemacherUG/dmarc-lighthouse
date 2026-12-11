@@ -16,22 +16,22 @@ const MARKER_FILENAME = 'de.codemacher.dmarcviewer.safe-storage-name'
 const MIGRATE_FILENAME = 'de.codemacher.dmarcviewer.safe-storage-migrate.json'
 const TRIED_FILENAME = 'de.codemacher.dmarcviewer.safe-storage-tried'
 
-export const USER_DATA_CANDIDATES = [
+const USER_DATA_CANDIDATES = [
   'dmarcviewer',
   'DMARC Viewer',
   'dmarc-lighthouse',
   'DMARC Lighthouse'
 ] as const
 
-export function safeStorageMarkerPath(appData = app.getPath('appData')): string {
+function safeStorageMarkerPath(appData = app.getPath('appData')): string {
   return join(appData, MARKER_FILENAME)
 }
 
-export function safeStorageMigratePath(appData = app.getPath('appData')): string {
+function safeStorageMigratePath(appData = app.getPath('appData')): string {
   return join(appData, MIGRATE_FILENAME)
 }
 
-export function safeStorageTriedPath(appData = app.getPath('appData')): string {
+function safeStorageTriedPath(appData = app.getPath('appData')): string {
   return join(appData, TRIED_FILENAME)
 }
 
@@ -90,7 +90,7 @@ export function applyAppIdentityBeforeReady(): void {
   app.setName(name)
 }
 
-export interface SafeStorageSecretSnapshot {
+interface SafeStorageSecretSnapshot {
   accountId: string
   password?: string
   refreshToken?: string

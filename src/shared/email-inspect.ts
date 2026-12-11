@@ -12,7 +12,7 @@ import type {
   EmailInspectStatus
 } from './types'
 
-export type EmailInspectErrorKey = 'unsupportedMsg' | 'notEmail' | 'empty'
+type EmailInspectErrorKey = 'unsupportedMsg' | 'notEmail' | 'empty'
 
 export class EmailInspectError extends Error {
   constructor(readonly key: EmailInspectErrorKey) {
@@ -107,7 +107,7 @@ export function decodeEncodedWords(value: string): string {
   )
 }
 
-export function parseHeaderMap(raw: string): Map<string, string[]> {
+function parseHeaderMap(raw: string): Map<string, string[]> {
   const unfolded = raw.replace(/\r\n[ \t]+/g, ' ').replace(/\n[ \t]+/g, ' ')
   const splitAt = unfolded.search(/\r?\n\r?\n/)
   const headerText = splitAt >= 0 ? unfolded.slice(0, splitAt) : unfolded
@@ -134,7 +134,7 @@ function headerValues(map: Map<string, string[]>, name: string): string[] {
   return map.get(name.toLowerCase()) ?? []
 }
 
-export function parseMailbox(value: string | null): {
+function parseMailbox(value: string | null): {
   address: string | null
   display: string | null
   domain: string | null

@@ -11,7 +11,7 @@ import { escapeHtml } from './html-escape'
 /** The document is self-contained: no scripts and no network, even if report data slipped through. */
 const PDF_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"
 
-export interface EmailInspectReportInput {
+interface EmailInspectReportInput {
   result: EmailInspectResult
   locale: AppLocale
   generatedAt?: string

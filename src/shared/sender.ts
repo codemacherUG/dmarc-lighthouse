@@ -14,7 +14,7 @@ export type SenderKind =
   /** Hosting or cloud platform without a specific mail product. */
   | 'infra'
 
-export interface KnownSender {
+interface KnownSender {
   name: string
   kind: SenderKind
 }

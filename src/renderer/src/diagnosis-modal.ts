@@ -49,7 +49,7 @@ const DIAGNOSIS_VERDICT_BADGE: Record<FailureDiagnosis['verdict'], string> = {
   forwarded: 'badge'
 }
 
-export function renderDiagnosisBody(ips: string[]): void {
+function renderDiagnosisBody(ips: string[]): void {
   const { records, policyDomain } = collectDiagnosisRecords(ips)
   if (!records.length || !policyDomain) {
     diagnosisBody.innerHTML = `<p class="muted">${escapeHtml(t('diagnosis.empty'))}</p>`

@@ -8,7 +8,7 @@ import { pickDnsServers, PUBLIC_DNS_FALLBACK } from './dns-env'
  * Only what a TLSA lookup requires: one question, EDNS0 (with DO=1) for DNSSEC AD bit & larger answers,
  * plus RFC 1035 §4.2.2 TCP fallback when the UDP response has TC=1 (truncated).
  */
-export const TYPE_TLSA = 52
+const TYPE_TLSA = 52
 
 export function encodeName(name: string): Buffer {
   const parts = name.replace(/\.$/, '').split('.').filter(Boolean)
@@ -57,7 +57,7 @@ export interface TlsaRecord {
   data: string
 }
 
-export interface DecodedTlsaResponse {
+interface DecodedTlsaResponse {
   records: TlsaRecord[]
   dnssecValidated: boolean
   truncated: boolean

@@ -6,14 +6,13 @@
 export const UPDATE_MANIFEST_PRODUCT = 'dmarc-lighthouse'
 
 /** Base URL without trailing slash. Override via DMARC_UPDATE_MANIFEST_BASE_URL for tests. */
-export const UPDATE_MANIFEST_BASE_URL_DEFAULT =
-  'https://apps.codemacher.de/dmarc-lighthouse/updates'
+const UPDATE_MANIFEST_BASE_URL_DEFAULT = 'https://apps.codemacher.de/dmarc-lighthouse/updates'
 
 /** Ed25519 public key (SPKI DER, base64). */
 export const UPDATE_MANIFEST_PUBLIC_KEY_SPKI_B64 =
   'MCowBQYDK2VwAyEAWFzzNjGPQOpKrOn6FNJFq7ZDm8q2WzW31vji+IY4Iuo='
 
-export function updateManifestBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+function updateManifestBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
   const fromEnv = env.DMARC_UPDATE_MANIFEST_BASE_URL?.trim()
   return (fromEnv || UPDATE_MANIFEST_BASE_URL_DEFAULT).replace(/\/+$/, '')
 }

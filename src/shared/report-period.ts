@@ -10,7 +10,7 @@ export interface ReportPeriod {
 }
 
 /** Calendar month `monthIndex` (0 = January) in local time. */
-export function monthRange(year: number, monthIndex: number): ReportPeriod {
+function monthRange(year: number, monthIndex: number): ReportPeriod {
   const start = new Date(year, monthIndex, 1, 0, 0, 0, 0)
   const end = new Date(year, monthIndex + 1, 1, 0, 0, 0, 0)
   const month = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`

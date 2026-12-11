@@ -29,7 +29,7 @@ export interface ManagementReportInput {
 }
 
 /** A single management-level takeaway with the data that justifies it. */
-export interface ReportFinding {
+interface ReportFinding {
   key: MessageKey
   params?: Record<string, string | number>
   level: 'ok' | 'warn' | 'bad'

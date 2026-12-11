@@ -117,7 +117,7 @@ import {
   type MailboxNoiseProvider
 } from '../../shared/mailbox-ip'
 
-export const NEW_ACCOUNT_VALUE = '__new__'
+const NEW_ACCOUNT_VALUE = '__new__'
 
 type SettingsTab = 'account' | 'appearance' | 'general' | 'noise' | 'enrichment' | 'backup'
 
@@ -170,12 +170,12 @@ export function anyAccountHasAuth(): boolean {
   return state.settings.accounts.some((a) => accountHasAuth(a))
 }
 
-export function dialogAccount(): AccountPublic | null {
+function dialogAccount(): AccountPublic | null {
   if (!state.settings || state.dialogAccountId == null) return null
   return state.settings.accounts.find((a) => a.id === state.dialogAccountId) ?? null
 }
 
-export function updateAccountNamePlaceholder(): void {
+function updateAccountNamePlaceholder(): void {
   accountNameEl.placeholder = suggestAccountName(userEl.value, hostEl.value)
 }
 
@@ -183,7 +183,7 @@ export function accountHasAuth(account: AccountPublic | null | undefined): boole
   return Boolean(account && account.user && (account.hasPassword || account.hasOAuth))
 }
 
-export function syncAuthModeUi(): void {
+function syncAuthModeUi(): void {
   const oauth = authModeEl.value === 'oauth'
   const provider = providerEl.value
   const google = provider === 'gmail'
@@ -205,7 +205,7 @@ export function syncAuthModeUi(): void {
   }
 }
 
-export function readAccountForm(): AccountSettingsInput {
+function readAccountForm(): AccountSettingsInput {
   return {
     id: state.dialogAccountId,
     name: (accountNameEl.value ?? '').trim(),
@@ -223,7 +223,7 @@ export function readAccountForm(): AccountSettingsInput {
   }
 }
 
-export function fillMailboxOptions(paths: string[]): void {
+function fillMailboxOptions(paths: string[]): void {
   mailboxPaths = [...new Set(paths.map((p) => p.trim()).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, undefined, { sensitivity: 'base' })
   )
@@ -410,7 +410,7 @@ async function loadMailboxOptions(options: { quiet?: boolean } = {}): Promise<bo
   }
 }
 
-export function scheduleMailboxOptionsRefresh(): void {
+function scheduleMailboxOptionsRefresh(): void {
   if (mailboxRefreshTimer) clearTimeout(mailboxRefreshTimer)
   mailboxRefreshTimer = setTimeout(() => {
     mailboxRefreshTimer = null
@@ -418,7 +418,7 @@ export function scheduleMailboxOptionsRefresh(): void {
   }, 150)
 }
 
-export function readGlobalForm(): GlobalSettings {
+function readGlobalForm(): GlobalSettings {
   return {
     autoFetchMinutes: Number(autoFetchMinutesEl.value) || 0,
     notifyOnFail: notifyOnFailEl.checked,
@@ -463,7 +463,7 @@ function applyProviderPreset(provider: ProviderPreset): void {
   secureEl.checked = preset.secure
 }
 
-export function updateAccountUi(): void {
+function updateAccountUi(): void {
   const accounts = state.settings?.accounts ?? []
   accountFieldEl.classList.toggle('hidden', accounts.length <= 1)
   const options: string[] = []
@@ -480,7 +480,7 @@ export function updateAccountUi(): void {
   accountSelectEl.innerHTML = options.join('')
 }
 
-export function fillAccountForm(account: AccountPublic | null): void {
+function fillAccountForm(account: AccountPublic | null): void {
   if (account) {
     // Coerce carefully: assigning undefined to input.value becomes the string "undefined".
     accountNameEl.value = account.name ?? ''
@@ -585,7 +585,7 @@ async function refreshGeoLiteStatus(): Promise<void> {
   }
 }
 
-export function fillSettingsAccountSelect(): void {
+function fillSettingsAccountSelect(): void {
   const accounts = state.settings?.accounts ?? []
   const options = accounts.map(
     (a) =>

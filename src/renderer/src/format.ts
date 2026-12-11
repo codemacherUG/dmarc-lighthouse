@@ -29,7 +29,7 @@ function metaBadge(label: string, tooltip: string, variant = ''): string {
 }
 
 /** Known ESP/cloud label, else ASN org (ISP / network). */
-export function resolveProviderLabel(
+function resolveProviderLabel(
   info?: IpInfo | null,
   fallbackProvider?: string | null
 ): string | null {

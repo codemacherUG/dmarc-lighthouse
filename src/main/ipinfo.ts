@@ -9,7 +9,7 @@ import { loadSettings } from './settings'
 
 const ptrCache = new Map<string, IpInfo>()
 
-export const IP_ENRICHMENT_CONCURRENCY = 8
+const IP_ENRICHMENT_CONCURRENCY = 8
 
 export async function mapWithConcurrency<T, R>(
   items: readonly T[],

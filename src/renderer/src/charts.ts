@@ -107,7 +107,7 @@ function createDoughnut(id: string): Chart<'doughnut'> {
 export const chartDmarc = createDoughnut('chart-dmarc')
 export const chartSpf = createDoughnut('chart-spf')
 export const chartDkim = createDoughnut('chart-dkim')
-export const chartDisposition = new Chart(
+const chartDisposition = new Chart(
   document.getElementById('chart-disposition') as HTMLCanvasElement,
   {
     type: 'doughnut',
@@ -129,7 +129,7 @@ export function setVolumeDayClickHandler(fn: (date: string) => void): void {
   onVolumeDayClick = fn
 }
 
-export const chartVolume = new Chart(document.getElementById('chart-volume') as HTMLCanvasElement, {
+const chartVolume = new Chart(document.getElementById('chart-volume') as HTMLCanvasElement, {
   data: {
     labels: [] as string[],
     datasets: [

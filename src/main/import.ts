@@ -11,7 +11,7 @@ export interface ImportTargetAccount {
 }
 
 /** Cache slot for imports: the given account, or the shared local slot. */
-export function importCacheKey(account: ImportTargetAccount | null): string {
+function importCacheKey(account: ImportTargetAccount | null): string {
   if (account?.user && account.host) {
     return accountKeyFor(account.user, account.host, account.mailbox)
   }

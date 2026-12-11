@@ -553,7 +553,7 @@ function toPublicGlobal(g: StoredGlobal): GlobalSettings {
   }
 }
 
-export function getGoogleOAuthClientSecret(): string {
+function getGoogleOAuthClientSecret(): string {
   const stored = readStored()
   if (stored.global.oauthGoogleClientSecretEncrypted) {
     const decrypted = decryptSecret(stored.global.oauthGoogleClientSecretEncrypted).trim()
@@ -562,7 +562,7 @@ export function getGoogleOAuthClientSecret(): string {
   return process.env.DMARC_GOOGLE_CLIENT_SECRET?.trim() || ''
 }
 
-export function getOAuthClientConfig(global?: GlobalSettings): OAuthClientConfig {
+function getOAuthClientConfig(global?: GlobalSettings): OAuthClientConfig {
   const g = global ?? loadSettings().global
   return {
     googleClientId: g.oauthGoogleClientId || process.env.DMARC_GOOGLE_CLIENT_ID || '',
