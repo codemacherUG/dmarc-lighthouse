@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -91,6 +91,17 @@ describe('exportSettingsForBackup', () => {
     settings.saveAccount(accountInput())
     if (process.platform === 'win32') return
     expect(statSync(join(state.userData, 'settings.json')).mode & 0o777).toBe(0o600)
+  })
+
+  it('replaces the settings file without leaving a temporary file behind', () => {
+    settings.saveAccount(accountInput())
+    settings.saveAccount(accountInput())
+    expect(readdirSync(state.userData).filter((f) => f.startsWith('settings'))).toEqual([
+      'settings.json'
+    ])
+    expect(JSON.parse(readFileSync(join(state.userData, 'settings.json'), 'utf8'))).toMatchObject({
+      version: 2
+    })
   })
 })
 

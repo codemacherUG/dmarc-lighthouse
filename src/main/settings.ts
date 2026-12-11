@@ -1,6 +1,6 @@
 import { app, nativeTheme, safeStorage } from 'electron'
 import { randomUUID } from 'crypto'
-import { existsSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type {
   AccountPublic,
@@ -232,11 +232,21 @@ function readStored(): StoredSettingsV2 {
   }
 }
 
+/**
+ * Write to a temporary file and rename it over settings.json: a crash or full disk
+ * mid-write must not leave a truncated file, which would load as empty settings
+ * and drop every account on the next save.
+ */
 function writeStored(stored: StoredSettingsV2): void {
-  writeFileSync(settingsPath(), JSON.stringify(stored, null, 2), {
-    encoding: 'utf8',
-    mode: 0o600
-  })
+  const target = settingsPath()
+  const temp = `${target}.${process.pid}.tmp`
+  try {
+    writeFileSync(temp, JSON.stringify(stored, null, 2), { encoding: 'utf8', mode: 0o600 })
+    renameSync(temp, target)
+  } catch (err) {
+    rmSync(temp, { force: true })
+    throw err
+  }
 }
 
 /** Migrate plaintext MaxMind key to safeStorage; returns whether settings were rewritten. */
