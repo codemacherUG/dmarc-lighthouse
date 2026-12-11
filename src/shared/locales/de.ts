@@ -1,8 +1,6 @@
 export const de = {
   'app.title': 'DMARC Lighthouse',
-  'app.subtitle': 'Aggregate-Reports',
   'app.poweredBy': 'Powered by',
-  'app.noCredentials': 'Keine Zugangsdaten',
   'app.ready': 'Bereit',
   'app.error': 'Fehler',
   'status.log': 'Verlauf',
@@ -135,7 +133,6 @@ export const de = {
   'email.analyze': 'Auswerten',
   'email.empty': 'Datei öffnen oder .eml / .msg hierher ziehen.',
   'email.emptyFile': 'Die Datei ist leer.',
-  'email.drop': '.eml- oder .msg-Datei hier ablegen',
   'email.error': 'Auswertung fehlgeschlagen: {message}',
   'email.unsupportedMsg':
     'Die Outlook-.msg-Datei enthält keine lesbaren Header. Die Nachricht als .eml speichern (z. B. „Speichern unter“).',
@@ -451,8 +448,6 @@ export const de = {
   'settings.oauthLogin': 'Mit Anbieter anmelden…',
   'settings.oauthDisconnect': 'OAuth trennen',
   'settings.oauthConnected': 'OAuth verbunden. Token sind verschlüsselt gespeichert.',
-  'settings.oauthHint':
-    'OAuth braucht eine Client-ID unten — sie gehört zur App, nicht zum Postfach.',
   'settings.oauthClientIds': 'OAuth-Client-IDs',
   'settings.oauthGoogleClientId': 'Google Client-ID',
   'settings.oauthGoogleClientSecret': 'Google Client-Secret',
@@ -504,7 +499,6 @@ export const de = {
   'settings.dnssec': 'DNSSEC-Prüfung',
   'settings.dnssecEnabled': 'DNSSEC-Prüfung beim DNS-Check ausführen',
   'settings.dnssecResolver': 'Validierender Resolver',
-  'settings.dnssecResolverQuad9': 'Quad9 (Standard)',
   'settings.dnssecResolverCloudflare': 'Cloudflare',
   'settings.dnssecResolverCustom': 'Eigene DoH-URL',
   'settings.dnssecResolverUrl': 'DoH-URL',
@@ -541,7 +535,6 @@ export const de = {
   'settings.ignoredPlaceholder': 'Eine IP pro Zeile, z. B. 203.0.113.5 oder 66.249.* für Präfixe',
   'settings.ignoredHint':
     'Diese IPs lösen keinen „Neue Quelle"-Alert aus. Präfixe mit * am Ende, z. B. 66.249.*.',
-  'settings.retentionAndBackup': 'Aufbewahrung & Konfigurations-Backup',
   'settings.retentionGroup': 'Report-Aufbewahrung',
   'settings.backupGroup': 'Konfigurations-Backup',
   'settings.reportRetentionDays': 'Reports aufbewahren (Tage)',
@@ -614,51 +607,25 @@ export const de = {
   'settings.testing': 'Teste Verbindung…',
   'settings.confirmDelete': 'Konto „{label}" wirklich löschen? Der lokale Cache wird entfernt.',
 
-  'sendingServices.hint':
-    'Persistentes Inventar erkannter Sende-Dienste (Microsoft 365, Google Workspace, Amazon SES, …) statt einzelner IPs. Ein Alert heißt dann „neue Microsoft-365-Quelle für example.de“ statt „neue IP 40.x.x.x“ — Status „Bekannt“ unterdrückt den Alert für diese Kombination aus Dienst und Domain dauerhaft.',
-  'sendingServices.colProvider': 'Dienst',
-  'sendingServices.colDomain': 'Domain',
-  'sendingServices.colScope': 'CIDR / ASN',
-  'sendingServices.colStatus': 'Status',
-  'sendingServices.colTeam': 'Team',
-  'sendingServices.colNote': 'Notiz',
   'sendingServices.status.known': 'Bekannt',
   'sendingServices.status.unknown': 'Unbekannt',
   'sendingServices.status.retired': 'Stillgelegt',
   'sendingServices.status.investigate': 'Prüfen',
-  'sendingServices.empty':
-    'Noch keine Einträge — Einträge entstehen automatisch aus neuen Quellen oder werden unten manuell angelegt.',
-  'sendingServices.addTitle': 'Neuer Eintrag',
-  'sendingServices.editTitle': 'Sende-Dienst bearbeiten',
   'sendingServices.providerLabel': 'Dienst',
   'sendingServices.providerPlaceholder': 'Dienst, z. B. Microsoft 365',
-  'sendingServices.providerHint':
-    'Name, wie er im Alert/Banner steht. Muss exakt zum automatisch erkannten Dienstnamen passen; bei unbekannten Diensten frei wählbar (dann zählen nur CIDR/ASN).',
-  'sendingServices.domainLabel': 'Domain',
-  'sendingServices.domainPlaceholder': 'Domain(s), leer = alle',
-  'sendingServices.domainHint':
-    'Die Header-From-Domain(s), für die dieser Dienst sendet, z. B. example.de. Mehrere Domains kommagetrennt (z. B. example.de, example.com). Leer = gilt für alle eigenen Domains.',
   'sendingServices.cidrLabel': 'CIDR / IP-Bereiche',
   'sendingServices.cidrPlaceholder': 'z. B. 40.92.0.0/14, 203.0.113.10/32',
-  'sendingServices.cidrHint':
-    'Optional. Einzelne IPs oder Netzbereiche in CIDR-Schreibweise, mehrere durch Komma getrennt. Leer = nicht auf ein Netz eingeschränkt.',
   'sendingServices.asnLabel': 'ASN',
   'sendingServices.asnPlaceholder': 'z. B. 8075 (ohne „AS“)',
-  'sendingServices.asnHint':
-    'Optional. Nummer des Autonomen Systems (Netzbetreiber) ohne „AS“-Präfix, z. B. 8075 für Microsoft. Bleibt oft gleich, auch wenn sich die IP ändert.',
   'sendingServices.statusLabel': 'Status',
   'sendingServices.statusHint':
     'Bekannt: kein Alert mehr für diese Kombination. Unbekannt: Standard, weiter Alerts. Prüfen: du bist dran, weiter Alerts. Stillgelegt: sollte nicht mehr senden — taucht der Dienst wieder auf, alarmiert die App bewusst.',
   'sendingServices.teamLabel': 'Team',
-  'sendingServices.teamPlaceholder': 'Team (optional)',
   'sendingServices.noteLabel': 'Notiz',
-  'sendingServices.notePlaceholder': 'Notiz (optional)',
   'sendingServices.add': 'Hinzufügen',
-  'sendingServices.edit': 'Bearbeiten',
   'sendingServices.saveChanges': 'Änderungen speichern',
   'sendingServices.cancelEdit': 'Abbrechen',
   'sendingServices.delete': 'Löschen',
-  'sendingServices.deleteTitle': 'Eintrag löschen',
   'sendingServices.providerRequired': 'Bitte einen Dienstnamen angeben.',
   'sendingServices.saved': 'Sende-Dienst gespeichert.',
   'sendingServices.deleted': 'Eintrag gelöscht.',
@@ -669,7 +636,6 @@ export const de = {
   'newSources.hint':
     'Nur einen bestätigten Anbieter als Versandweg speichern. Normale Infrastrukturwechsel kannst du als gesehen markieren. Rauschen nur für typische Scanner- oder Weiterleitungsfälle markieren.',
   'newSources.empty': 'Keine neuen Quell-IPs zur Prüfung.',
-  'newSources.markKnown': 'Versandweg als bekannt speichern',
   'newSources.marked': 'Versandweg als bekannt gespeichert — künftig kein Alert mehr dafür.',
   'newSources.applyStatus': 'Versandweg speichern',
   'newSources.statusSaved': 'Gespeichert',
@@ -677,13 +643,10 @@ export const de = {
     'Als „Prüfen“ gespeichert — die Quelle bleibt offen und alarmiert weiter.',
   'newSources.retiredSaved':
     'Als „Stillgelegt“ gespeichert — weiteres Senden wird weiterhin bewusst alarmiert.',
-  'newSources.dismiss': 'Ausblenden',
-  'newSources.show': 'Einblenden',
   'newSources.hiddenCount': 'Ausgeblendete Quellen: {count}',
   'newSources.itemWithDomain': 'Neue IPs bei {provider} für {domain}',
   'newSources.itemNoDomain': 'Neue IPs bei {provider} (unbekannte Domain)',
   'newSources.unknownProvider': 'unbekanntem Netz',
-  'newSources.ipCount': '{count} IP(s)',
   'newSources.reviewIp': '{count} IP ansehen',
   'newSources.reviewIps': '{count} IPs ansehen',
   'newSources.dialogHint':
@@ -724,7 +687,6 @@ export const de = {
   'newSources.selectedCount': '{count} ausgewählt',
   'newSources.addSelectedService': 'Versandweg anlegen ({count})',
   'newSources.addService': 'Versandweg anlegen …',
-  'newSources.acknowledge': 'Bestätigen',
   'newSources.deleteGroup': 'Als gesehen markieren',
   'newSources.groupDeleted': 'Quell-IPs als gesehen markiert.',
   'newSources.notePrefillIps':
@@ -776,7 +738,6 @@ export const de = {
   'health.action.bimiWizard': 'BIMI-Wizard',
   'health.action.tlsrptWizard': 'TLS-RPT-Wizard',
   'health.action.mtaStsWizard': 'MTA-STS-Wizard',
-  'health.dkimSettingsTitle': 'DKIM-Selectoren',
   'health.domainSettingsTitle': 'Domain-Einstellungen',
   'health.domainSettingsTabs': 'Domain-Einstellungsbereiche',
   'health.domainTabDkim': 'DKIM',
@@ -815,7 +776,6 @@ export const de = {
   'health.sendingServicesLoadError': 'Sende-Dienste konnten nicht geladen werden: {message}',
   'health.sendingServicesInvalidAsn': 'Bitte gib eine gültige ASN als ganze Zahl ab 0 ein.',
   'health.sendingServicesDelete': 'Eintrag löschen',
-  'health.sendingServicesEdit': 'Bearbeiten',
   'health.sendingServicesExpand': 'Bearbeitung ausklappen',
   'health.sendingServicesCollapse': 'Bearbeitung einklappen',
 
@@ -935,8 +895,6 @@ export const de = {
   'ipMeta.blocklistHint': 'Die IP ist auf der DNS-Blockliste „{list}“ eingetragen.',
   'ipMeta.allowlistHint': 'Die IP ist auf der DNS-Allowlist „{list}“ gelistet.',
   'ipMeta.ptrHint': 'Reverse-DNS-Hostname (PTR) dieser IP: {ptr}.',
-  'table.ipsHint':
-    'Badge „SPF“ markiert Absender-IPs, die im aufgelösten SPF-Record der Domain liegen. Rechtsklick blendet einen Absender als Mail-Rauschen aus.',
 
   'ipDetail.title': 'IP-Details',
   'ipDetail.loadRdap': 'WHOIS / RDAP laden',
@@ -1062,7 +1020,6 @@ export const de = {
   'status.importReplacedPart': ', {count} aktualisiert',
   'status.importNotStored':
     '{count} Reports geladen, aber nicht gespeichert — nur für diese Sitzung verfügbar.',
-  'status.filesFailed': 'Dateien konnten nicht gelesen werden.',
   'status.result':
     '{reports} Reports{newNote}{tlsRptNote}{cacheNote} ({messages} Nachrichten{skippedNote}){sourceNote}.',
   'status.newPart': ', {count} neu',
@@ -1295,7 +1252,6 @@ export const de = {
 
   'main.fetchInFlight': 'Abruf läuft bereits.',
   'main.noAccount': 'Kein IMAP-Konto konfiguriert.',
-  'main.noAccountSelected': 'Kein Konto ausgewählt.',
   'main.cacheCleared': 'Cache geleert.',
   'main.knownSourcesReset':
     'Bekannte Quellen zurückgesetzt. Der nächste Abruf zeigt alle aktuellen Absender als neue Quelle.',
@@ -1362,7 +1318,6 @@ export const de = {
   'imap.noneFound': 'Keine passenden Nachrichten gefunden.',
   'imap.fetching': '{count} neue Nachrichten werden geladen…',
   'imap.loaded': 'Geladen: {processed}/{total}',
-  'imap.parsing': '{count} Nachrichten werden geparst…',
   'imap.done': '{newCount} neu, {total} Reports gesamt, {skipped} übersprungen.',
 
   'updater.devDisabled': 'Updates sind im Dev-Modus deaktiviert.',
@@ -1469,7 +1424,6 @@ export const de = {
   'builder.result.copied': 'Kopiert',
   'builder.result.tags': 'Tags',
   'builder.result.liveTitle': 'Aktuell im DNS',
-  'builder.result.liveMissing': 'Noch kein DMARC-Record im DNS.',
   'builder.result.liveSame': 'Entspricht dem erzeugten Record.',
   'builder.result.liveDifferent': 'Weicht vom erzeugten Record ab.',
   'builder.error.domain': 'Bitte eine gültige Domain eingeben (z. B. example.com).',

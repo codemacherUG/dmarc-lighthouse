@@ -2,9 +2,7 @@ import type { MessageKey } from './de'
 
 export const en = {
   'app.title': 'DMARC Lighthouse',
-  'app.subtitle': 'Aggregate reports',
   'app.poweredBy': 'Powered by',
-  'app.noCredentials': 'No credentials',
   'app.ready': 'Ready',
   'app.error': 'Error',
   'status.log': 'History',
@@ -137,7 +135,6 @@ export const en = {
   'email.analyze': 'Analyze',
   'email.empty': 'Open a file or drop an .eml / .msg here.',
   'email.emptyFile': 'The file is empty.',
-  'email.drop': 'Drop an .eml or .msg file here',
   'email.error': 'Analysis failed: {message}',
   'email.unsupportedMsg':
     'This Outlook .msg file has no readable headers. Save the message as .eml (e.g. “Save as”).',
@@ -451,7 +448,6 @@ export const en = {
   'settings.oauthLogin': 'Sign in with provider…',
   'settings.oauthDisconnect': 'Disconnect OAuth',
   'settings.oauthConnected': 'OAuth connected. Tokens are stored encrypted.',
-  'settings.oauthHint': 'OAuth needs a client ID below — it identifies the app, not the mailbox.',
   'settings.oauthClientIds': 'OAuth client IDs',
   'settings.oauthGoogleClientId': 'Google client ID',
   'settings.oauthGoogleClientSecret': 'Google client secret',
@@ -503,7 +499,6 @@ export const en = {
   'settings.dnssec': 'DNSSEC check',
   'settings.dnssecEnabled': 'Run DNSSEC validation in the DNS check',
   'settings.dnssecResolver': 'Validating resolver',
-  'settings.dnssecResolverQuad9': 'Quad9 (default)',
   'settings.dnssecResolverCloudflare': 'Cloudflare',
   'settings.dnssecResolverCustom': 'Custom DoH URL',
   'settings.dnssecResolverUrl': 'DoH URL',
@@ -540,7 +535,6 @@ export const en = {
   'settings.ignoredPlaceholder': 'One IP per line, e.g. 203.0.113.5 or 66.249.* for prefixes',
   'settings.ignoredHint':
     'These IPs will not trigger a “new source” alert. Prefixes end with *, e.g. 66.249.*.',
-  'settings.retentionAndBackup': 'Retention & configuration backup',
   'settings.retentionGroup': 'Report retention',
   'settings.backupGroup': 'Configuration backup',
   'settings.reportRetentionDays': 'Keep reports (days)',
@@ -611,51 +605,25 @@ export const en = {
   'settings.testing': 'Testing connection…',
   'settings.confirmDelete': 'Really delete account “{label}"? Its local cache will be removed.',
 
-  'sendingServices.hint':
-    'A persistent inventory of recognized sending services (Microsoft 365, Google Workspace, Amazon SES, …) instead of individual IPs. An alert then reads “new Microsoft 365 source for example.com” instead of “new IP 40.x.x.x” — status “Known” permanently suppresses the alert for that service/domain pairing.',
-  'sendingServices.colProvider': 'Service',
-  'sendingServices.colDomain': 'Domain',
-  'sendingServices.colScope': 'CIDR / ASN',
-  'sendingServices.colStatus': 'Status',
-  'sendingServices.colTeam': 'Team',
-  'sendingServices.colNote': 'Note',
   'sendingServices.status.known': 'Known',
   'sendingServices.status.unknown': 'Unknown',
   'sendingServices.status.retired': 'Retired',
   'sendingServices.status.investigate': 'Investigate',
-  'sendingServices.empty':
-    'No entries yet — entries appear automatically from new sources or can be added manually below.',
-  'sendingServices.addTitle': 'New entry',
-  'sendingServices.editTitle': 'Edit sending service',
   'sendingServices.providerLabel': 'Service',
   'sendingServices.providerPlaceholder': 'Service, e.g. Microsoft 365',
-  'sendingServices.providerHint':
-    'Name as shown in the alert/banner. Must match the automatically recognized service name exactly; free text for unrecognized services (then only CIDR/ASN count).',
-  'sendingServices.domainLabel': 'Domain',
-  'sendingServices.domainPlaceholder': 'Domain(s), empty = all',
-  'sendingServices.domainHint':
-    'The header-From domain(s) this service sends for, e.g. example.com. Multiple domains comma-separated (e.g. example.com, example.net). Empty = applies to all your domains.',
   'sendingServices.cidrLabel': 'CIDR / IP ranges',
   'sendingServices.cidrPlaceholder': 'e.g. 40.92.0.0/14, 203.0.113.10/32',
-  'sendingServices.cidrHint':
-    'Optional. Individual IPs or network ranges in CIDR notation, separated by commas. Empty = not restricted to a network.',
   'sendingServices.asnLabel': 'ASN',
   'sendingServices.asnPlaceholder': 'e.g. 8075 (without “AS”)',
-  'sendingServices.asnHint':
-    'Optional. The autonomous system (network operator) number without the “AS” prefix, e.g. 8075 for Microsoft. Often stays the same even when the IP changes.',
   'sendingServices.statusLabel': 'Status',
   'sendingServices.statusHint':
     'Known: no more alerts for this combination. Unknown: default, alerts continue. Investigate: you are looking into it, alerts continue. Retired: should no longer send — if it reappears, the app deliberately alerts.',
   'sendingServices.teamLabel': 'Team',
-  'sendingServices.teamPlaceholder': 'Team (optional)',
   'sendingServices.noteLabel': 'Note',
-  'sendingServices.notePlaceholder': 'Note (optional)',
   'sendingServices.add': 'Add',
-  'sendingServices.edit': 'Edit',
   'sendingServices.saveChanges': 'Save changes',
   'sendingServices.cancelEdit': 'Cancel',
   'sendingServices.delete': 'Delete',
-  'sendingServices.deleteTitle': 'Delete entry',
   'sendingServices.providerRequired': 'Please enter a service name.',
   'sendingServices.saved': 'Sending service saved.',
   'sendingServices.deleted': 'Entry deleted.',
@@ -666,7 +634,6 @@ export const en = {
   'newSources.hint':
     'Only save a confirmed provider as a sending service. Mark ordinary infrastructure changes as seen. Mark noise only for typical scanner or forwarding cases.',
   'newSources.empty': 'No new source IPs to review.',
-  'newSources.markKnown': 'Save known sending service',
   'newSources.marked': 'Known sending service saved — no more alerts for this combination.',
   'newSources.applyStatus': 'Save sending service',
   'newSources.statusSaved': 'Saved',
@@ -674,13 +641,10 @@ export const en = {
     'Saved as “Investigate” — the source remains pending and continues to alert.',
   'newSources.retiredSaved':
     'Saved as “Retired” — continued sending deliberately continues to alert.',
-  'newSources.dismiss': 'Dismiss',
-  'newSources.show': 'Show',
   'newSources.hiddenCount': 'Hidden sources: {count}',
   'newSources.itemWithDomain': 'New IPs at {provider} for {domain}',
   'newSources.itemNoDomain': 'New IPs at {provider} (unknown domain)',
   'newSources.unknownProvider': 'an unknown network',
-  'newSources.ipCount': '{count} IP(s)',
   'newSources.reviewIp': 'Review {count} IP',
   'newSources.reviewIps': 'Review {count} IPs',
   'newSources.dialogHint':
@@ -721,7 +685,6 @@ export const en = {
   'newSources.selectedCount': '{count} selected',
   'newSources.addSelectedService': 'Create sending service ({count})',
   'newSources.addService': 'Create sending service…',
-  'newSources.acknowledge': 'Acknowledge',
   'newSources.deleteGroup': 'Mark as seen',
   'newSources.groupDeleted': 'Source IPs marked as seen.',
   'newSources.notePrefillIps':
@@ -773,7 +736,6 @@ export const en = {
   'health.action.bimiWizard': 'BIMI wizard',
   'health.action.tlsrptWizard': 'TLS-RPT wizard',
   'health.action.mtaStsWizard': 'MTA-STS wizard',
-  'health.dkimSettingsTitle': 'DKIM selectors',
   'health.domainSettingsTitle': 'Domain settings',
   'health.domainSettingsTabs': 'Domain settings sections',
   'health.domainTabDkim': 'DKIM',
@@ -812,7 +774,6 @@ export const en = {
   'health.sendingServicesLoadError': 'Could not load sending services: {message}',
   'health.sendingServicesInvalidAsn': 'Enter a valid ASN as a whole number of 0 or greater.',
   'health.sendingServicesDelete': 'Delete entry',
-  'health.sendingServicesEdit': 'Edit',
   'health.sendingServicesExpand': 'Expand editor',
   'health.sendingServicesCollapse': 'Collapse editor',
 
@@ -930,8 +891,6 @@ export const en = {
   'ipMeta.blocklistHint': 'The IP is listed on the DNS blocklist “{list}”.',
   'ipMeta.allowlistHint': 'The IP is listed on the DNS allowlist “{list}”.',
   'ipMeta.ptrHint': 'Reverse DNS hostname (PTR) of this IP: {ptr}.',
-  'table.ipsHint':
-    'The “SPF” badge marks sender IPs covered by the domain’s expanded SPF record. Right-click hides a sender as mail noise.',
 
   'ipDetail.title': 'IP details',
   'ipDetail.loadRdap': 'Load WHOIS / RDAP',
@@ -1056,7 +1015,6 @@ export const en = {
   'status.importReplacedPart': ', {count} updated',
   'status.importNotStored':
     '{count} reports loaded but not stored — available for this session only.',
-  'status.filesFailed': 'Could not read the files.',
   'status.result':
     '{reports} reports{newNote}{tlsRptNote}{cacheNote} ({messages} messages{skippedNote}){sourceNote}.',
   'status.newPart': ', {count} new',
@@ -1285,7 +1243,6 @@ export const en = {
 
   'main.fetchInFlight': 'A fetch is already running.',
   'main.noAccount': 'No IMAP account configured.',
-  'main.noAccountSelected': 'No account selected.',
   'main.cacheCleared': 'Cache cleared.',
   'main.knownSourcesReset':
     'Known sources reset. The next fetch will show every current sender as a new source.',
@@ -1351,7 +1308,6 @@ export const en = {
   'imap.noneFound': 'No matching messages found.',
   'imap.fetching': 'Loading {count} new messages…',
   'imap.loaded': 'Loaded: {processed}/{total}',
-  'imap.parsing': 'Parsing {count} messages…',
   'imap.done': '{newCount} new, {total} reports total, {skipped} skipped.',
 
   'updater.devDisabled': 'Updates are disabled in development mode.',
@@ -1458,7 +1414,6 @@ export const en = {
   'builder.result.copied': 'Copied',
   'builder.result.tags': 'Tags',
   'builder.result.liveTitle': 'Currently in DNS',
-  'builder.result.liveMissing': 'No DMARC record in DNS yet.',
   'builder.result.liveSame': 'Matches the generated record.',
   'builder.result.liveDifferent': 'Differs from the generated record.',
   'builder.error.domain': 'Please enter a valid domain (e.g. example.com).',
