@@ -180,6 +180,6 @@ export function setupAutoUpdater(getWindow: () => BrowserWindow | null): void {
     sendError(err)
   })
 
-  // Kurze Verzögerung, damit das Fenster erst laden kann
+  // Short delay so the window can load first
   setTimeout(() => runBackgroundCheck(), 4_000)
 }

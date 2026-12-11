@@ -130,7 +130,7 @@ export async function resolveIps(ips: string[]): Promise<IpInfo[]> {
     try {
       upsertIpEnrichment(fresh)
     } catch {
-      // Persistenz ist optional
+      // Persisting is optional
     }
   }
 

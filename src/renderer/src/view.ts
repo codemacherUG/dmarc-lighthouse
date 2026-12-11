@@ -1155,7 +1155,7 @@ async function enrichIpLabels(ips: string[]): Promise<void> {
       if (!missing.some((ip) => state.ipLabelCache.has(ip))) break
     }
   } catch {
-    // Enrichment ist optional.
+    // Enrichment is optional.
   }
   if (!resolvedAny) return
   // Re-filter once noise IPs are known so KPIs/charts/problem sources update together.
@@ -1655,7 +1655,7 @@ async function refreshSendingServicesForMetadata(): Promise<void> {
       renderDetail(selected)
     }
   } catch {
-    // Das Dienstinventar ist optional fuer die Metadaten.
+    // The service inventory is optional for the metadata.
   }
 }
 
@@ -1990,7 +1990,7 @@ async function persistHideMailboxNoise(): Promise<void> {
     })
     state.settings = next
   } catch {
-    // Persistenz ist optional für den Dashboard-Filter.
+    // Persisting the dashboard filter is optional.
   }
 }
 

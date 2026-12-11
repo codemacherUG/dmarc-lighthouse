@@ -114,7 +114,7 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
         clearCache(accountKeyFor(account.user, account.host, account.mailbox))
       }
     } catch {
-      // Cache-Aufräumen ist optional.
+      // Clearing the cache is optional.
     }
     const saved = deleteAccount(id)
     scheduleAutoFetch()

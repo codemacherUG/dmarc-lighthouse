@@ -516,7 +516,7 @@ export function initActions(): void {
 
   window.api.onProgress(applyProgress)
   window.api.onResult((result) => {
-    // Ergebnisse anderer Konten (Auto-Abruf) nicht über die aktive Ansicht legen.
+    // Do not lay results of other accounts (auto fetch) over the active view.
     if (
       result.accountId &&
       state.settings?.activeAccountId &&

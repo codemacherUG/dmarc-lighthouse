@@ -897,7 +897,7 @@ export function initSettingsUi(): void {
         try {
           await loadMailboxOptions()
         } catch {
-          // Ordnerliste ist optional nach dem Verbindungstest.
+          // The folder list is optional after the connection test.
         }
       }
     } catch (err) {
