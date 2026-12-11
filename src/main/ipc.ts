@@ -101,6 +101,29 @@ function stringListArg(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
 }
 
+/** Sending service from the renderer or a backup, reduced to well-typed fields; null without a provider. */
+function sendingServiceInput(value: unknown): SendingServiceInput | null {
+  if (!value || typeof value !== 'object') return null
+  const svc = value as Record<string, unknown>
+  if (typeof svc.provider !== 'string' || !svc.provider.trim()) return null
+  return {
+    id: typeof svc.id === 'string' ? svc.id : undefined,
+    provider: svc.provider,
+    domain: optionalString(svc.domain),
+    cidr: optionalString(svc.cidr),
+    asn: typeof svc.asn === 'number' && Number.isInteger(svc.asn) ? svc.asn : null,
+    status:
+      svc.status === 'known' ||
+      svc.status === 'unknown' ||
+      svc.status === 'retired' ||
+      svc.status === 'investigate'
+        ? svc.status
+        : 'known',
+    note: optionalString(svc.note),
+    team: optionalString(svc.team)
+  }
+}
+
 export function registerIpc(hooks: RegisterIpcHooks): void {
   ipcMain.handle('app:getVersion', () => app.getVersion())
 
@@ -228,24 +251,8 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
       })
       if (Array.isArray(raw.sendingServices)) {
         for (const svc of raw.sendingServices) {
-          if (!svc || typeof svc !== 'object' || typeof svc.provider !== 'string') continue
-          if (!svc.provider.trim()) continue
-          upsertSendingService({
-            id: typeof svc.id === 'string' ? svc.id : undefined,
-            provider: svc.provider,
-            domain: optionalString(svc.domain),
-            cidr: optionalString(svc.cidr),
-            asn: typeof svc.asn === 'number' && Number.isInteger(svc.asn) ? svc.asn : null,
-            status:
-              svc.status === 'known' ||
-              svc.status === 'unknown' ||
-              svc.status === 'retired' ||
-              svc.status === 'investigate'
-                ? svc.status
-                : 'known',
-            note: optionalString(svc.note),
-            team: optionalString(svc.team)
-          })
+          const input = sendingServiceInput(svc)
+          if (input) upsertSendingService(input)
         }
       }
       if (raw.domainDkimSelectors && typeof raw.domainDkimSelectors === 'object') {
@@ -410,12 +417,14 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
 
   ipcMain.handle('sendingServices:list', () => listSendingServices())
 
-  ipcMain.handle('sendingServices:upsert', (_event, input: SendingServiceInput) =>
-    upsertSendingService(input)
-  )
+  ipcMain.handle('sendingServices:upsert', (_event, raw: unknown) => {
+    const input = sendingServiceInput(raw)
+    if (!input) throw new Error('Invalid sending service')
+    return upsertSendingService(input)
+  })
 
   ipcMain.handle('sendingServices:delete', (_event, id: string) => {
-    deleteSendingService(id)
+    deleteSendingService(stringArg(id))
     return listSendingServices()
   })
 
