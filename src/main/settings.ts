@@ -203,6 +203,20 @@ function migrateV1(v1: StoredSettingsV1): StoredSettingsV2 {
   }
 }
 
+/**
+ * Move an unreadable settings file aside instead of letting the next save overwrite it,
+ * so the accounts in it can still be recovered by hand.
+ */
+function setAsideUnreadableSettings(path: string): void {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  try {
+    renameSync(path, `${path}.unreadable-${stamp}`)
+    console.warn(`[settings] Unreadable settings file moved to ${path}.unreadable-${stamp}`)
+  } catch {
+    // Leave the file in place; the app starts with empty settings either way.
+  }
+}
+
 function readStored(): StoredSettingsV2 {
   const path = settingsPath()
   const empty: StoredSettingsV2 = {
@@ -212,9 +226,14 @@ function readStored(): StoredSettingsV2 {
     global: { ...GLOBAL_DEFAULTS }
   }
   if (!existsSync(path)) return empty
+  let parsed: StoredSettingsV2 | StoredSettingsV1 | null
   try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as
-      StoredSettingsV2 | StoredSettingsV1 | null
+    parsed = JSON.parse(readFileSync(path, 'utf8')) as StoredSettingsV2 | StoredSettingsV1 | null
+  } catch {
+    setAsideUnreadableSettings(path)
+    return empty
+  }
+  try {
     if (!parsed || typeof parsed !== 'object') return empty
     if ('version' in parsed && parsed.version === 2) {
       return {

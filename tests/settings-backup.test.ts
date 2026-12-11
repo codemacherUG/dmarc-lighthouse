@@ -93,6 +93,21 @@ describe('exportSettingsForBackup', () => {
     expect(statSync(join(state.userData, 'settings.json')).mode & 0o777).toBe(0o600)
   })
 
+  it('moves an unreadable settings file aside instead of overwriting it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    writeFileSync(join(state.userData, 'settings.json'), '{"version":2,"accounts":[{"id":', 'utf8')
+
+    expect(settings.loadSettings().accounts).toEqual([])
+    settings.saveAccount(accountInput())
+
+    const aside = readdirSync(state.userData).filter((f) => f.includes('.unreadable-'))
+    expect(aside).toHaveLength(1)
+    expect(readFileSync(join(state.userData, aside[0]!), 'utf8')).toBe(
+      '{"version":2,"accounts":[{"id":'
+    )
+    warn.mockRestore()
+  })
+
   it('replaces the settings file without leaving a temporary file behind', () => {
     settings.saveAccount(accountInput())
     settings.saveAccount(accountInput())
