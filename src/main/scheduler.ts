@@ -69,6 +69,9 @@ export function configureScheduler(nextHooks: SchedulerHooks): void {
 let autoFetchTimer: ReturnType<typeof setInterval> | null = null
 let monthlyReportTimer: ReturnType<typeof setInterval> | null = null
 let dnsAutoCheckTimer: ReturnType<typeof setInterval> | null = null
+/** First run shortly after start; cleared by stop so a rescheduled job does not run twice. */
+let monthlyReportKickoff: ReturnType<typeof setTimeout> | null = null
+let dnsAutoCheckKickoff: ReturnType<typeof setTimeout> | null = null
 let monthlyReportInFlight = false
 let fetchInFlight = false
 let dnsAutoCheckInFlight = false
@@ -381,6 +384,10 @@ export function stopDnsAutoCheck(): void {
     clearInterval(dnsAutoCheckTimer)
     dnsAutoCheckTimer = null
   }
+  if (dnsAutoCheckKickoff) {
+    clearTimeout(dnsAutoCheckKickoff)
+    dnsAutoCheckKickoff = null
+  }
 }
 
 export function scheduleDnsAutoCheck(): void {
@@ -397,7 +404,10 @@ export function scheduleDnsAutoCheck(): void {
     })
   }
   dnsAutoCheckTimer = setInterval(tick, 60 * 60_000)
-  setTimeout(tick, 30_000)
+  dnsAutoCheckKickoff = setTimeout(() => {
+    dnsAutoCheckKickoff = null
+    tick()
+  }, 30_000)
 }
 
 /** Cache slots a monthly report can be built from: IMAP accounts plus local imports. */
@@ -476,6 +486,10 @@ export function stopMonthlyReport(): void {
     clearInterval(monthlyReportTimer)
     monthlyReportTimer = null
   }
+  if (monthlyReportKickoff) {
+    clearTimeout(monthlyReportKickoff)
+    monthlyReportKickoff = null
+  }
 }
 
 /**
@@ -496,5 +510,8 @@ export function scheduleMonthlyReport(): void {
     })
   }
   monthlyReportTimer = setInterval(tick, 60 * 60_000)
-  setTimeout(tick, 30_000)
+  monthlyReportKickoff = setTimeout(() => {
+    monthlyReportKickoff = null
+    tick()
+  }, 30_000)
 }

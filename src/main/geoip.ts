@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { createWriteStream, existsSync, mkdirSync, unlinkSync, copyFileSync, mkdtempSync } from 'fs'
+import { createWriteStream, existsSync, mkdirSync, copyFileSync, mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { pipeline } from 'stream/promises'
@@ -149,7 +149,8 @@ async function lookupOnline(ip: string): Promise<GeoLookupResult | null> {
       country: data.country ?? null,
       countryCode: data.country_code ?? null,
       city: data.city ?? null,
-      lat: typeof data.latitude === 'number' && Number.isFinite(data.latitude) ? data.latitude : null,
+      lat:
+        typeof data.latitude === 'number' && Number.isFinite(data.latitude) ? data.latitude : null,
       lon:
         typeof data.longitude === 'number' && Number.isFinite(data.longitude)
           ? data.longitude
@@ -217,23 +218,23 @@ async function downloadAndExtractEdition(
   }
 
   const workDir = mkdtempSync(join(tmpdir(), `dmarc-lighthouse-${editionId}-`))
-  const archivePath = join(workDir, `${editionId}.tar.gz`)
-  const nodeReadable = Readable.fromWeb(res.body as import('stream/web').ReadableStream)
-  await pipeline(nodeReadable, createWriteStream(archivePath))
-
-  await tarExtract({
-    file: archivePath,
-    cwd: workDir,
-    // Reject path traversal / absolute paths from a compromised archive.
-    filter: (p: string) => !p.includes('..') && !p.startsWith('/') && !p.includes('\\')
-  })
-  const mmdb = findMmdb(workDir)
-  if (!mmdb) throw new Error(`No .mmdb found in ${editionId} archive`)
-  copyFileSync(mmdb, targetFile)
   try {
-    unlinkSync(archivePath)
-  } catch {
-    // ignore
+    const archivePath = join(workDir, `${editionId}.tar.gz`)
+    const nodeReadable = Readable.fromWeb(res.body as import('stream/web').ReadableStream)
+    await pipeline(nodeReadable, createWriteStream(archivePath))
+
+    await tarExtract({
+      file: archivePath,
+      cwd: workDir,
+      // Reject path traversal / absolute paths from a compromised archive.
+      filter: (p: string) => !p.includes('..') && !p.startsWith('/') && !p.includes('\\')
+    })
+    const mmdb = findMmdb(workDir)
+    if (!mmdb) throw new Error(`No .mmdb found in ${editionId} archive`)
+    copyFileSync(mmdb, targetFile)
+  } finally {
+    // Archive and extracted database (tens of MB) must not pile up in the temp folder.
+    rmSync(workDir, { recursive: true, force: true })
   }
 }
 
