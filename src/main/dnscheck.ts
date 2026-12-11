@@ -458,7 +458,7 @@ export function parseBimiAuthorityPem(pemText: string, now = Date.now()): BimiAu
   const match =
     /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/.exec(pemText)?.[0] ?? null
   if (!match) {
-    return { ok: false, error: 'No PEM certificate found' }
+    return { ok: false, error: t('bimi.error.noPem') }
   }
   try {
     const cert = new X509Certificate(match)
@@ -474,7 +474,7 @@ export function parseBimiAuthorityPem(pemText: string, now = Date.now()): BimiAu
       issuer: cert.issuer || null,
       validTo: validToIso,
       expired,
-      ...(expired ? { error: 'Certificate expired or not yet valid' } : {})
+      ...(expired ? { error: t('bimi.error.certExpired') } : {})
     }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -486,7 +486,7 @@ export async function validateBimiSvgUrl(
 ): Promise<BimiSvgValidation | null> {
   if (!locationRaw) return null
   const url = normalizeBimiHttpsUrl(locationRaw)
-  if (!url) return { ok: false, error: 'Invalid HTTPS URL' }
+  if (!url) return { ok: false, error: t('bimi.error.invalidUrl') }
   try {
     const res = await appFetch(url, {
       signal: AbortSignal.timeout(BIMI_FETCH_TIMEOUT_MS),
@@ -511,7 +511,7 @@ export async function validateBimiAuthorityUrl(
   const trimmed = (authorityRaw ?? '').trim()
   if (!trimmed || trimmed.toLowerCase() === 'self') return null
   const url = normalizeBimiHttpsUrl(trimmed)
-  if (!url) return { ok: false, error: 'Invalid HTTPS URL' }
+  if (!url) return { ok: false, error: t('bimi.error.invalidUrl') }
   try {
     const res = await appFetch(url, {
       signal: AbortSignal.timeout(BIMI_FETCH_TIMEOUT_MS),
@@ -519,7 +519,7 @@ export async function validateBimiAuthorityUrl(
     })
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` }
     const { bytes, truncated } = await readBodyCapped(res, BIMI_AUTHORITY_MAX_BYTES)
-    if (truncated) return { ok: false, error: 'Certificate file too large' }
+    if (truncated) return { ok: false, error: t('bimi.error.certTooLarge') }
     return parseBimiAuthorityPem(bytes.toString('utf8'))
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }

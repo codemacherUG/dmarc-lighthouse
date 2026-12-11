@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const appFetch = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/http', () => ({ appFetch }))
 
+import { t } from '../src/shared/i18n'
 import { validateBimiAuthorityUrl, validateBimiSvgUrl } from '../src/main/dnscheck'
 
 const SVG =
@@ -33,7 +34,7 @@ describe('BIMI downloads', () => {
     appFetch.mockResolvedValue(new Response('x', { headers: huge }))
     expect(await validateBimiAuthorityUrl('https://example.com/vmc.pem')).toEqual({
       ok: false,
-      error: 'Certificate file too large'
+      error: t('bimi.error.certTooLarge')
     })
   })
 

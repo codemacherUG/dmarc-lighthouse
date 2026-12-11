@@ -1,3 +1,4 @@
+import { t } from '../src/shared/i18n'
 import { describe, expect, it } from 'vitest'
 import {
   bimiDmarcPrereq,
@@ -151,19 +152,19 @@ describe('bimi-builder', () => {
     expect(validateBimiSvgContent(missingTinyPs)).toMatchObject({
       ok: false,
       tinyPs: false,
-      error: 'Missing baseProfile="tiny-ps"'
+      error: t('bimi.error.noTinyPs')
     })
 
     const withScript = `<svg baseProfile="tiny-ps"><title>Acme</title><script>alert(1)</script></svg>`
     expect(validateBimiSvgContent(withScript)).toMatchObject({
       ok: false,
       hasForbiddenElements: true,
-      error: 'Contains forbidden elements/scripts'
+      error: t('bimi.error.forbidden')
     })
 
     expect(validateBimiSvgContent(validSvg, 40 * 1024)).toMatchObject({
       ok: false,
-      error: 'SVG exceeds 32 KB (40960 bytes)'
+      error: t('bimi.error.svgTooLarge', { bytes: '40960' })
     })
   })
 })

@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { isValidDomain, normalizeDomain } from './dmarc-builder'
 
 export type BimiBuilderStep = 'domain' | 'logo' | 'result'
@@ -223,7 +224,7 @@ export function validateBimiSvgContent(
       tinyPs: false,
       hasTitle: false,
       hasForbiddenElements: false,
-      error: `SVG exceeds 32 KB (${byteLength} bytes)`
+      error: t('bimi.error.svgTooLarge', { bytes: String(byteLength) })
     }
   }
   const hasSvgRoot = /<svg\b[^>]*>/i.test(svgText)
@@ -234,7 +235,7 @@ export function validateBimiSvgContent(
       tinyPs: false,
       hasTitle: false,
       hasForbiddenElements: false,
-      error: 'Not an SVG document'
+      error: t('bimi.error.notSvg')
     }
   }
   const svgTagMatch = /<svg\b[^>]*>/i.exec(svgText)?.[0] ?? ''
@@ -246,9 +247,9 @@ export function validateBimiSvgContent(
 
   const ok = tinyPs && hasTitle && !hasForbiddenElements && byteLength <= BIMI_SVG_MAX_BYTES
   let error: string | undefined
-  if (!tinyPs) error = 'Missing baseProfile="tiny-ps"'
-  else if (!hasTitle) error = 'Missing <title> element'
-  else if (hasForbiddenElements) error = 'Contains forbidden elements/scripts'
+  if (!tinyPs) error = t('bimi.error.noTinyPs')
+  else if (!hasTitle) error = t('bimi.error.noTitle')
+  else if (hasForbiddenElements) error = t('bimi.error.forbidden')
 
   return {
     ok,

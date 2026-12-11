@@ -409,12 +409,12 @@ export function initActions(): void {
         const svgNote = bimi.svgValidation
           ? bimi.svgValidation.ok
             ? ` · SVG Tiny PS OK`
-            : ` · SVG: ${bimi.svgValidation.error ?? 'invalid'}`
+            : ` · SVG: ${bimi.svgValidation.error ?? t('bimi.error.invalid')}`
           : ''
         const authNote = bimi.authorityValidation
           ? bimi.authorityValidation.ok
             ? ` · VMC OK (${(bimi.authorityValidation.validTo ?? '').slice(0, 10)})`
-            : ` · VMC: ${bimi.authorityValidation.error ?? 'invalid'}`
+            : ` · VMC: ${bimi.authorityValidation.error ?? t('bimi.error.invalid')}`
           : ''
         const bimiWarn =
           (bimi.svgValidation && !bimi.svgValidation.ok) ||
