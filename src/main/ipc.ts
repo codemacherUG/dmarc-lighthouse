@@ -92,6 +92,15 @@ function optionalString(value: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
 
+/** Renderer arguments are untyped at runtime: anything but a string becomes ''. */
+function stringArg(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+function stringListArg(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+}
+
 export function registerIpc(hooks: RegisterIpcHooks): void {
   ipcMain.handle('app:getVersion', () => app.getVersion())
 
@@ -397,7 +406,7 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
     }
   )
 
-  ipcMain.handle('ip:resolve', async (_event, ips: string[]) => resolveIps(ips ?? []))
+  ipcMain.handle('ip:resolve', async (_event, ips: string[]) => resolveIps(stringListArg(ips)))
 
   ipcMain.handle('sendingServices:list', () => listSendingServices())
 
@@ -414,7 +423,7 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
     const settingsPub = loadSettings()
     if (!settingsPub.global.rdapEnabled || !settingsPub.global.enrichmentEnabled) {
       return {
-        ip: ip ?? '',
+        ip: stringArg(ip),
         org: null,
         country: null,
         cidr: null,
@@ -423,39 +432,34 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
         error: t('enrichment.rdapDisabled')
       }
     }
-    return lookupRdap(ip ?? '')
+    return lookupRdap(stringArg(ip))
   })
 
   ipcMain.handle('dns:check', async (_event, domain: string, selectors?: string[]) => {
-    const result = await checkDomainDns(
-      typeof domain === 'string' ? domain : '',
-      Array.isArray(selectors) ? selectors.filter((s) => typeof s === 'string') : []
-    )
+    const result = await checkDomainDns(stringArg(domain), stringListArg(selectors))
     recordDnsHistory(result)
     upsertDnsHealthCache(result.domain, result)
     return result
   })
 
   ipcMain.handle('dns:bimi', async (_event, domain: string, selector?: string) =>
-    checkBimiDns(domain ?? '', selector)
+    checkBimiDns(stringArg(domain), optionalString(selector) ?? undefined)
   )
 
   ipcMain.handle('dns:expandSpf', async (_event, domain: string, record?: string | null) =>
-    expandSpf(domain ?? '', { record: record ?? null })
+    expandSpf(stringArg(domain), { record: optionalString(record) })
   )
 
   ipcMain.handle('dns:transport', async (_event, domain: string) => {
-    const result = await checkTransportSecurity(domain ?? '')
+    const result = await checkTransportSecurity(stringArg(domain))
     recordTransportHistory(result)
     return result
   })
 
   // Live SMTP sessions are a point-in-time observation and stay out of the DNS history.
-  ipcMain.handle('dns:mxProbe', async (_event, domain: string) =>
-    probeMxTls(typeof domain === 'string' ? domain : '')
-  )
+  ipcMain.handle('dns:mxProbe', async (_event, domain: string) => probeMxTls(stringArg(domain)))
 
-  ipcMain.handle('dns:history', (_event, domain: string) => getDnsHistory(domain ?? ''))
+  ipcMain.handle('dns:history', (_event, domain: string) => getDnsHistory(stringArg(domain)))
 
   ipcMain.handle('dns:healthBatch', async (_event, reports: ReportRow[]) =>
     buildDomainHealth(Array.isArray(reports) ? reports : [])
