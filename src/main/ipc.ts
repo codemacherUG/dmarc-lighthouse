@@ -359,7 +359,10 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
 
   ipcMain.handle(
     'cache:acknowledgePendingSources',
-    (_event, ips?: string[], accountId?: string | null) => {
+    (_event, rawIps?: string[], accountId?: string | null) => {
+      // No list means "all pending sources"; a list keeps only its strings (a bare string
+      // would otherwise be iterated character by character).
+      const ips = rawIps == null ? undefined : stringListArg(rawIps)
       const settingsPub = loadSettings()
       const id = accountId ?? settingsPub.activeAccountId
       if (isAllAccountsId(id)) {
