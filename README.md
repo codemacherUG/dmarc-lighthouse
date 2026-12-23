@@ -93,7 +93,7 @@ Click the **?** next to a problem source’s cause badge for a plain-language di
 
 Problem sources are delivered DMARC failures, evaluated separately for each source IP and From domain. Messages already rejected or quarantined do not count. For receiver overrides, only confirmed forwarding (`trusted_forwarder` or `local_policy` with `ARC pass`) is not a problem; `ARC fail` remains visible.
 
-When the receiver reports the recipient domain (`envelope_to`, e.g. Microsoft), it is shown with the problem source and in the diagnosis. From it Lighthouse recognizes a **recipient relay**: the report shows that the same recipient domain got the mail directly with a DMARC pass, and the failure then comes from an IP of the mailbox provider, with the envelope sender unchanged and no foreign DKIM signature — typical for a security filter that hands the mail in a second time at the recipient. This cannot be fixed in DNS; the diagnosis names the recipients to clarify it with before a stricter policy. With “Hide mail noise” these records count as noise. Reports cached before this version carry the recipient domain only after they are read again: after the update Lighthouse offers once to read the report mails from the mailbox again; the cache is kept. Imported files have to be imported again.
+When the receiver reports the recipient domain (`envelope_to`, e.g. Microsoft), it is shown with the problem source and in the diagnosis. From it Lighthouse recognizes a **recipient relay**: the report shows that the same recipient domain got the mail directly with a DMARC pass, and the failure then comes from an IP of the mailbox provider, with the envelope sender unchanged and no DKIM signature other than the one on the direct delivery — typical for a security filter that hands the mail in a second time at the recipient. This cannot be fixed in DNS; the diagnosis names the recipients to clarify it with before a stricter policy. With “Hide mail noise” these records count as noise. Reports cached before this version carry the recipient domain only after they are read again: after the update Lighthouse offers once to read the report mails from the mailbox again; the cache is kept. Imported files have to be imported again.
 
 ![Diagnosis dialog explaining why a source failed DMARC](docs/screenshots/en/diagnosis.png)
 
@@ -121,7 +121,7 @@ When `rua=` or `ruf=` points to an address in a foreign domain, the DNS check al
 
 Reviews the last 30 days of a domain, recommends the next step towards `p=reject`, simulates policy variants, and lays out the staging plan with ready-to-copy records:
 
-The staging plan follows RFC 9989: `none` → `quarantine;t=y` → `quarantine` → `reject;t=y` → `reject`. The what-if simulator estimates “what happens with `p=reject`?”, strict DKIM alignment, and `sp=reject`, including which legitimate sources would be affected and how much risk remains after fixing the top senders first. Recipient relays are not part of the risk share and hold up no step; the assistant shows their share separately and names the recipients to clarify with before the step whether mail still arrives there. The historical `pct=` tag is still read from existing records, but the DMARC record wizard warns when it is used to build a new one — use `t=y` for a test rollout stage instead.
+The staging plan follows RFC 9989: `none` → `quarantine;t=y` → `quarantine` → `reject;t=y` → `reject`. The what-if simulator estimates “what happens with `p=reject`?”, strict DKIM alignment, and `sp=reject`, including which legitimate sources would be affected and how much risk remains after fixing the top senders first. The risk share is the part of the domain's own mail that fails DMARC, whether it is still delivered or already quarantined or rejected; a step is recommended only after enough days with reports under the current policy. Recipient relays are not part of the risk share and hold up no step; the assistant shows their share separately and names the recipients to clarify with before the step whether mail still arrives there. The historical `pct=` tag is still read from existing records, but the DMARC record wizard warns when it is used to build a new one — use `t=y` for a test rollout stage instead.
 
 ![Policy rollout assistant with recommendation and staging plan](docs/screenshots/en/rollout.png)
 
@@ -144,7 +144,7 @@ Multiple IMAP accounts, fetch/archive folders, auto-fetch, alerts, enrichment (G
 Selectors found in reports are added to the domain settings automatically. Domain health, however, only checks selectors in DNS that provably belong to the domain. Forged mail with made-up selectors therefore no longer triggers the yellow “DKIM selector missing in DNS” warning. The **DKIM** tab shows which selector is missing right on its row.
 
 | State              | Meaning                                                                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ----------- | ---------------------------- |
 | **Active**         | Provably belongs to the domain: its signature was valid (`pass`) at least once in the health window, or the selector was added by hand. Checked in DNS. |
 | **Unverified**     | Only seen in mail with an invalid signature, so it may be made up. Not checked and does not affect domain health. Add it by hand to check it anyway.    |
 | **Missing in DNS** | Belongs to the domain, but DNS has no key for it. Mail using this selector fails DKIM; domain health turns yellow.                                      |
@@ -159,7 +159,7 @@ A retired key drops out of the check on its own once it no longer appears with a
 ## Features
 
 | Area                        | Details                                                                                                                                                                                                                          |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ----------- | ---------------------------- |
 | **IMAP fetch**              | Gmail, Outlook/Microsoft 365, or any IMAP server; incremental via UIDs                                                                                                                                                           |
 | **Archive folder**          | Optional “move after fetch” folder (selectable from IMAP list; create missing folders); inbox stays monitored while reports land in e.g. `Archive/Aggregate`                                                                     |
 | **Auth**                    | App password **or** OAuth (PKCE) for Gmail and Microsoft 365 IMAP                                                                                                                                                                |
@@ -252,7 +252,7 @@ Auto-update works in packaged builds (not in dev mode). Portable EXE and `.deb` 
 5. Cross-check domains in the **DNS check** (policy `p`, reporting URI `rua`, SPF, DKIM selectors from reports or manual input; when the field is empty, enabled per-domain selectors that are verified or were added by hand are used, falling back to report selectors if no domain preferences exist; BIMI and optional DNSSEC). DNSSEC can be disabled or switched to a custom RFC 8484 DoH URL in **Settings → Fetch & notifications**. Each real check is versioned locally; the result panel shows recent DNS drift and any matching report correlation, e.g. a later fail-rate jump after an SPF change.
 6. Open **Tools → Inspect email** to load an `.eml` or `.msg` (drag onto the dialog) or paste headers. Review the path, TLS vs local hops, and SPF/DKIM/DMARC/ARC. Local delivery with `Authentication-Results: none` is “unknown”, not a spoof.
 7. Plan the next step towards `p=reject` under **Tools → Policy rollout**: recommendation, open items, senders to fix, and a staging plan of ready-to-copy records.
-8. For management reporting, pick **PDF report** in the **Export** dialog — or enable the **monthly report** in the settings: each domain in the finished month gets its own PDF.
+8. For management reporting, pick **PDF report** in the **Export** dialog — or enable the **monthly report** in the settings: each domain in the finished month gets its own PDF, from the 4th of the following month on, because reports for the last days arrive late.
 
 > Tip: Broaden the subject filter (or leave it empty) if you want both RUA and RUF messages from the same mailbox.
 >
