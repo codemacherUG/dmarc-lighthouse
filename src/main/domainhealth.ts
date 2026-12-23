@@ -29,6 +29,9 @@ async function dnsForDomain(domain: string, selectors: string[]): Promise<DnsChe
     return cached
   }
   const result = await checkDomainDns(domain, selectors)
+  // Without an answer from the resolver the result is neither history nor worth caching:
+  // it would show every record as removed until the cache entry expires.
+  if (result.lookupFailed) return result
   recordDnsHistory(result)
   upsertDnsHealthCache(domain, result, undefined, { replaceDkim: true })
   return result

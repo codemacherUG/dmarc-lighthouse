@@ -8,8 +8,18 @@ import { escapeHtml } from './format'
 import { findSpfPrefixesForDomain } from './problem-source-state'
 import { state } from './state'
 
-/** Gather the raw (already delivered, non-passing) records for a problem-source IP group. */
-function collectDiagnosisRecords(ips: string[]): {
+/** From value the problem-source table shows for records without a From domain. */
+const UNKNOWN_FROM = '(unbekannt)'
+
+/**
+ * Gather the raw (already delivered, non-passing) records for a problem-source IP group.
+ * `headerFrom` is the From domain of the table row: the same address may send for several
+ * domains, each with a row and a cause of its own.
+ */
+function collectDiagnosisRecords(
+  ips: string[],
+  headerFrom?: string
+): {
   records: SerializedRecord[]
   policyDomain: string
 } {
@@ -18,6 +28,7 @@ function collectDiagnosisRecords(ips: string[]): {
   for (const report of state.viewResult?.reports ?? []) {
     for (const rec of report.records) {
       if (!ips.includes(rec.sourceIp) || isHealthyDmarcOutcome(rec)) continue
+      if (headerFrom && ((rec.headerFrom || '').trim() || UNKNOWN_FROM) !== headerFrom) continue
       records.push(rec)
       domainCounts.set(report.domain, (domainCounts.get(report.domain) ?? 0) + rec.count)
     }
@@ -50,8 +61,8 @@ const DIAGNOSIS_VERDICT_BADGE: Record<FailureDiagnosis['verdict'], string> = {
   recipientRelay: 'badge'
 }
 
-function renderDiagnosisBody(ips: string[]): void {
-  const { records, policyDomain } = collectDiagnosisRecords(ips)
+function renderDiagnosisBody(ips: string[], headerFrom?: string): void {
+  const { records, policyDomain } = collectDiagnosisRecords(ips, headerFrom)
   if (!records.length || !policyDomain) {
     diagnosisBody.innerHTML = `<p class="muted">${escapeHtml(t('diagnosis.empty'))}</p>`
     return
@@ -101,9 +112,9 @@ function renderDiagnosisBody(ips: string[]): void {
   `
 }
 
-export function openDiagnosis(ips: string[]): void {
+export function openDiagnosis(ips: string[], headerFrom?: string): void {
   if (!ips.length) return
-  renderDiagnosisBody(ips)
+  renderDiagnosisBody(ips, headerFrom)
   diagnosisDialog.showModal()
 }
 

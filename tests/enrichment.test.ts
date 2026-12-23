@@ -154,6 +154,21 @@ describe('domain health / Ampel', () => {
     expect(stats[0]?.dkimSelectors).toEqual(['s1', 's2'])
   })
 
+  it('does not look for the selector of a subdomain signature under the policy domain', () => {
+    const [stats] = buildDomainStats([
+      report({
+        records: [
+          record({ count: 5, dkimDomain: 'Example.com.', dkimSelectors: ['own'] }),
+          // d=mg.example.com keeps its key at k1._domainkey.mg.example.com.
+          record({ count: 5, dkimDomain: 'mg.example.com', dkimSelectors: ['k1'] }),
+          record({ count: 1, dkimDomain: null, dkimSelectors: ['unknown'] })
+        ]
+      })
+    ])
+    expect(stats?.dkimSelectors).toEqual(['own', 'unknown'])
+    expect(stats?.dkimVerifiedSelectors).toEqual(['own', 'unknown'])
+  })
+
   it('marks ok for reject + high pass rate + SPF', () => {
     const stats = buildDomainStats([
       report({

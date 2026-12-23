@@ -5,9 +5,13 @@ import { isDkimSelectorChecked } from '../shared/dkim-selector'
 import { t } from '../shared/i18n'
 import {
   isMonthlyReportDue,
+  monthlyReportDeadline,
   monthlyReportFilename,
+  monthlyReportReadyAt,
   periodForReports,
-  previousMonthRange
+  previousMonthRange,
+  reportWindowMiddle,
+  retentionForMonthlyReport
 } from '../shared/report-period'
 import { alertableSendingSources } from '../shared/sending-services'
 import type {
@@ -23,6 +27,7 @@ import {
   getDnsHealthCache,
   getDomainDkimSelectors,
   getLatestDnsHistoryCheckAt,
+  lastFetchAtFor,
   loadCachedReports,
   pruneExpiredReports,
   recordDnsHistory,
@@ -30,7 +35,7 @@ import {
   upsertDnsHealthCache
 } from './cache'
 import { checkDomainDns } from './dnscheck'
-import { fetchAndAnalyze, loadCombinedCachedAnalyzeResult, previousFailingTotal } from './imap'
+import { fetchAndAnalyze, loadCombinedCachedAnalyzeResult } from './imap'
 import type { ImportTargetAccount } from './import'
 import {
   buildPdfReport,
@@ -137,15 +142,17 @@ function describeSendingSourceGroup(group: NewSendingSourceGroup): string {
     : t('main.alertSendingSourceItemNoDomain', { provider })
 }
 
-function runAlerts(account: AccountPublic, prevFailing: number, result: AnalyzeResult): void {
+function runAlerts(account: AccountPublic, result: AnalyzeResult): void {
   const global = loadSettings().global
   const suffix = loadSettings().accounts.length > 1 ? ` (${account.label})` : ''
 
-  if (global.notifyOnFail && result.aggregate.failing > prevFailing) {
-    const delta = result.aggregate.failing - prevFailing
+  // Counted from the reports this fetch added. Comparing the cache total with the one of
+  // the last fetch misses new failures whenever older reports expired in between.
+  const newFailing = result.newFailing ?? 0
+  if (global.notifyOnFail && newFailing > 0) {
     hooks.notify(
       t('main.alertFail', {
-        delta,
+        delta: newFailing,
         total: result.aggregate.failing,
         suffix
       })
@@ -191,6 +198,24 @@ function runAlerts(account: AccountPublic, prevFailing: number, result: AnalyzeR
   }
 }
 
+/**
+ * Automatic cleanup of expired reports: at start, after a fetch, after saving settings.
+ * Keeps the month the monthly PDF still needs, see `retentionForMonthlyReport`.
+ */
+export function pruneByRetention(): void {
+  const global = loadSettings().global
+  const days = retentionForMonthlyReport(global.reportRetentionDays, {
+    enabled: Boolean(global.pdfMonthlyEnabled),
+    lastRun: global.pdfMonthlyLastRun || null
+  })
+  if (days > 0) pruneExpiredReports(days)
+}
+
+/** True while a mailbox fetch runs; its result is written to the cache when it ends. */
+export function isFetchInFlight(): boolean {
+  return fetchInFlight
+}
+
 export async function runSavedFetch(accountId?: string | null): Promise<AnalyzeResult> {
   if (fetchInFlight) {
     throw new Error(t('main.fetchInFlight'))
@@ -214,16 +239,17 @@ async function fetchAccount(accountId?: string | null): Promise<AnalyzeResult> {
   if (!account) throw new Error(t('main.noAccount'))
 
   const connection = await resolveAccountConnection(account.id)
-  const prevFailing = previousFailingTotal(connection)
-  const result = await fetchAndAnalyze(connection, (progress) => {
-    hooks.getMainWindow()?.webContents.send('imap:progress', progress)
-  })
   const retentionDays = settingsPub.global.reportRetentionDays
-  if (retentionDays > 0) {
-    pruneExpiredReports(retentionDays)
-  }
+  const result = await fetchAndAnalyze(
+    connection,
+    (progress) => {
+      hooks.getMainWindow()?.webContents.send('imap:progress', progress)
+    },
+    { retentionDays }
+  )
+  pruneByRetention()
   result.accountId = account.id
-  runAlerts(account, prevFailing, result)
+  runAlerts(account, result)
   if ((result.newReports ?? 0) > 0) {
     hooks.markTrayAttentionIfHidden()
   }
@@ -347,8 +373,12 @@ async function runDnsAutoCheck(): Promise<void> {
             .filter(isDkimSelectorChecked)
             .map((selector) => selector.selector)
           const dnsResult = await checkDomainDns(domain, selectors)
-          recordDnsHistory(dnsResult)
-          upsertDnsHealthCache(dnsResult.domain, dnsResult, undefined, { replaceDkim: true })
+          // Offline or resolver down: nothing was read, so nothing changed. Storing the
+          // result would log every record as removed; the next tick tries again.
+          if (!dnsResult.lookupFailed) {
+            recordDnsHistory(dnsResult)
+            upsertDnsHealthCache(dnsResult.domain, dnsResult, undefined, { replaceDkim: true })
+          }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           failures.push(`${domain}: ${message}`)
@@ -358,7 +388,8 @@ async function runDnsAutoCheck(): Promise<void> {
 
       if (transportIsDue) {
         try {
-          recordTransportHistory(await checkTransportSecurity(domain))
+          const transport = await checkTransportSecurity(domain)
+          if (!transport.lookupFailed) recordTransportHistory(transport)
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           failures.push(`${domain} (Transport): ${message}`)
@@ -437,6 +468,9 @@ export async function runMonthlyReport(mode: 'scheduled' | 'now' = 'scheduled'):
   }
 }
 
+/** Domains whose file for the month was written by a scheduled run that failed for others. */
+const scheduledDone = { month: '', domains: new Set<string>() }
+
 async function writeMonthlyReports(mode: 'scheduled' | 'now'): Promise<string[]> {
   const global = loadSettings().global
   const dir = global.pdfMonthlyDir.trim() || defaultReportDir()
@@ -452,9 +486,21 @@ async function writeMonthlyReports(mode: 'scheduled' | 'now'): Promise<string[]>
   })
 
   const written: string[] = []
+  const failures: string[] = []
+  if (scheduledDone.month !== scheduledPeriod.month) {
+    scheduledDone.month = scheduledPeriod.month
+    scheduledDone.domains.clear()
+  }
   for (const slice of groupReportsByDomain(sources)) {
+    const doneKey = slice.domain ?? ''
+    // A retry after a failure only makes the files that are still missing.
+    if (mode === 'scheduled' && scheduledDone.domains.has(doneKey)) continue
+    // The same moment that decides which month a report belongs to.
     const stamps = [
-      ...slice.reports.flatMap((r) => [r.dateBegin, r.dateEnd]),
+      ...slice.reports.map((r) => {
+        const middle = reportWindowMiddle(r.dateBegin, r.dateEnd)
+        return middle === null ? '' : new Date(middle).toISOString()
+      }),
       ...slice.forensicReports.map((f) => f.arrivalDate ?? '')
     ].filter(Boolean)
     const period = mode === 'scheduled' ? scheduledPeriod : periodForReports(stamps)
@@ -463,17 +509,34 @@ async function writeMonthlyReports(mode: 'scheduled' | 'now'): Promise<string[]>
     const forensicReports = forensicInPeriod(slice.forensicReports, period)
     if (reports.length === 0 && forensicReports.length === 0) continue
 
-    const result = analyzeFromReports(reports, { fromCache: true, forensicReports })
-    const pdf = await buildPdfReport(result, {
-      month: period.month,
-      domain: slice.domain,
-      account: slice.accountLabels.length === 1 ? slice.accountLabels[0] : null,
-      domains: domainHealthFromReports(reports, (domain) => getDnsHealthCache(domain)),
-      host: hooks.getMainWindow()
-    })
-    written.push(writeReportFile(dir, monthlyReportFilename(slice.domain, period.month), pdf))
+    // One domain that fails must not keep the others from getting their file.
+    try {
+      const result = analyzeFromReports(reports, { fromCache: true, forensicReports })
+      const pdf = await buildPdfReport(result, {
+        month: period.month,
+        domain: slice.domain,
+        account: slice.accountLabels.length === 1 ? slice.accountLabels[0] : null,
+        domains: domainHealthFromReports(reports, (domain) => getDnsHealthCache(domain)),
+        host: hooks.getMainWindow()
+      })
+      written.push(writeReportFile(dir, monthlyReportFilename(slice.domain, period.month), pdf))
+      // A file made before the last reports were due is written again by the retry.
+      if (mode === 'scheduled' && Date.now() >= monthlyReportReadyAt(scheduledPeriod)) {
+        scheduledDone.domains.add(doneKey)
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      failures.push(slice.domain ? `${slice.domain}: ${message}` : message)
+    }
   }
 
+  if (failures.length > 0) {
+    if (written.length > 0) {
+      hooks.notify(t('main.pdfMonthlyDone', { count: written.length, dir }))
+    }
+    throw new Error(failures.join('; '))
+  }
+  scheduledDone.domains.clear()
   setMonthlyReportRun(new Date().toISOString())
   if (written.length > 0) {
     hooks.notify(t('main.pdfMonthlyDone', { count: written.length, dir }))
@@ -493,21 +556,65 @@ export function stopMonthlyReport(): void {
 }
 
 /**
+ * True once every mailbox was fetched after the last reports of the finished month were
+ * due. Until then the cache may end where the app last ran (a laptop that slept over the
+ * turn of the month), and the PDF would miss those days without saying so.
+ */
+function monthlyDataIsCurrent(now: Date): boolean {
+  const period = previousMonthRange(now)
+  const readyAt = monthlyReportReadyAt(period)
+  return reportSources().every((source) => {
+    if (source.key === LOCAL_IMPORT_ACCOUNT_KEY) return true
+    const fetchedAt = Date.parse(lastFetchAtFor(source.key) ?? '')
+    return Number.isFinite(fetchedAt) && fetchedAt >= readyAt
+  })
+}
+
+/** After a failed run the next attempt waits a day: the cause rarely goes away in an hour. */
+const MONTHLY_RETRY_MS = 24 * 60 * 60_000
+let monthlyRetryAt = 0
+/** Ready moment of the month for which a fetch was started before giving up on fresh data. */
+let monthlyFetchTriedFor = 0
+
+async function runMonthlyReportIfDue(): Promise<void> {
+  const global = loadSettings().global
+  if (!global.pdfMonthlyEnabled || Date.now() < monthlyRetryAt) return
+  const lastRun = global.pdfMonthlyLastRun || null
+  if (!isMonthlyReportDue(lastRun)) return
+  // The very first run reports at once; every later one waits for current data.
+  if (lastRun && !Number.isNaN(Date.parse(lastRun)) && !monthlyDataIsCurrent(new Date())) {
+    const period = previousMonthRange()
+    if (Date.now() < monthlyReportDeadline(period)) return
+    // Past the deadline the report is written with what is there - but first ask the
+    // mailboxes once: after a longer break the app starts with a stale cache.
+    const readyAt = monthlyReportReadyAt(period)
+    if (fetchInFlight) return
+    if (global.autoFetchMinutes > 0 && monthlyFetchTriedFor !== readyAt) {
+      monthlyFetchTriedFor = readyAt
+      await runAutoFetchAll()
+    }
+  }
+  try {
+    await runMonthlyReport()
+  } catch (err) {
+    monthlyRetryAt = Date.now() + MONTHLY_RETRY_MS
+    hooks.notify(
+      t('main.pdfMonthlyFailed', { message: err instanceof Error ? err.message : String(err) })
+    )
+  }
+}
+
+/**
  * Check hourly whether the finished month still needs its report. An interval is
  * enough because the run is idempotent per month and survives a sleeping laptop.
  */
 export function scheduleMonthlyReport(): void {
   stopMonthlyReport()
   if (!loadSettings().global.pdfMonthlyEnabled) return
+  // New settings (another folder, say) may have removed the cause of a failure.
+  monthlyRetryAt = 0
   const tick = (): void => {
-    const global = loadSettings().global
-    if (!global.pdfMonthlyEnabled) return
-    if (!isMonthlyReportDue(global.pdfMonthlyLastRun || null)) return
-    void runMonthlyReport().catch((err) => {
-      hooks.notify(
-        t('main.pdfMonthlyFailed', { message: err instanceof Error ? err.message : String(err) })
-      )
-    })
+    void runMonthlyReportIfDue().catch((err) => console.error('Monthly report failed', err))
   }
   monthlyReportTimer = setInterval(tick, 60 * 60_000)
   monthlyReportKickoff = setTimeout(() => {

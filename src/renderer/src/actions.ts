@@ -384,9 +384,11 @@ export function initActions(): void {
               const metaSuffix = metaParts.length ? ` (${escapeHtml(metaParts.join(', '))})` : ''
               const stateHtml = s.revoked
                 ? `<span class="fail">${escapeHtml(t('dns.dkimRevoked'))}</span>`
-                : s.found
-                  ? `<span class="${s.weakKey ? 'warn' : 'pass'}">${escapeHtml(t('dns.dkimFound'))}${metaSuffix}</span>`
-                  : `<span class="fail">${escapeHtml(t('dns.dkimMissing'))}</span>`
+                : s.invalidKey
+                  ? `<span class="fail">${escapeHtml(t('dns.dkimInvalidKey'))}</span>`
+                  : s.found
+                    ? `<span class="${s.weakKey ? 'warn' : 'pass'}">${escapeHtml(t('dns.dkimFound'))}${metaSuffix}</span>`
+                    : `<span class="fail">${escapeHtml(t('dns.dkimMissing'))}</span>`
               return t('dns.dkimLine', {
                 selector: `<span class="mono">${escapeHtml(s.selector)}</span>`,
                 state: stateHtml

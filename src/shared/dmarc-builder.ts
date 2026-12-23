@@ -17,7 +17,7 @@ export interface DmarcBuilderInput {
   /** `same` = omit `np=` (only applies to non-existent subdomains, RFC 9989). */
   nonexistentSubdomainPolicy: SubdomainPolicyOption
   /**
-   * 1–100; omitted from record when 100.
+   * 0–100; omitted from record when 100.
    * @deprecated Historical per RFC 9989 — use `testing` (`t=y`) for a test rollout stage instead.
    */
   pct: number
@@ -72,6 +72,14 @@ export function stepIndex(step: DmarcBuilderStep): number {
   return BUILDER_STEPS.indexOf(step)
 }
 
+/**
+ * True for a TXT value that is a DMARC record. Receivers discard everything at `_dmarc.`
+ * that does not begin with the version tag (RFC 7489 §6.6.3), wherever else it may hold it.
+ */
+export function isDmarcRecord(value: string): boolean {
+  return /^\s*v\s*=\s*DMARC1\s*(;|$)/i.test(value)
+}
+
 export function normalizeDomain(raw: string): string {
   return raw.trim().toLowerCase().replace(/\.$/, '')
 }
@@ -116,10 +124,16 @@ function normalizeAlignment(value: unknown): AlignmentMode {
   return value === 's' ? 's' : 'r'
 }
 
+/**
+ * `pct=0` is a real setting - the policy applies to no message, the usual way of testing a
+ * stricter policy before `t=y` existed - and must survive loading a record: raised to 1 it
+ * would start quarantining mail. An empty or unreadable value is the default, 100.
+ */
 export function normalizePct(value: unknown): number {
+  if (value == null || (typeof value === 'string' && !value.trim())) return 100
   const n = Math.round(Number(value))
   if (!Number.isFinite(n)) return 100
-  return Math.min(100, Math.max(1, n))
+  return Math.min(100, Math.max(0, n))
 }
 
 export function normalizeFo(values: unknown): FailureOption[] {
@@ -214,17 +228,19 @@ export function parseDmarcRecord(record: string): Partial<DmarcBuilderInput> {
     if (eq <= 0) continue
     map.set(part.slice(0, eq).trim().toLowerCase(), part.slice(eq + 1).trim())
   }
+  // Keyword values are case-insensitive (RFC 5234 literals): `p=Reject` is `p=reject`.
+  const keyword = (key: string): string => (map.get(key) ?? '').toLowerCase()
 
   const out: Partial<DmarcBuilderInput> = {}
-  if (map.has('p')) out.policy = normalizePolicy(map.get('p'))
-  if (map.has('sp')) out.subdomainPolicy = normalizePolicy(map.get('sp'))
+  if (map.has('p')) out.policy = normalizePolicy(keyword('p'))
+  if (map.has('sp')) out.subdomainPolicy = normalizePolicy(keyword('sp'))
   else out.subdomainPolicy = 'same'
-  if (map.has('np')) out.nonexistentSubdomainPolicy = normalizePolicy(map.get('np'))
+  if (map.has('np')) out.nonexistentSubdomainPolicy = normalizePolicy(keyword('np'))
   else out.nonexistentSubdomainPolicy = 'same'
   // Legacy tag (RFC 9989: historical) — still read for older records.
   if (map.has('pct')) out.pct = normalizePct(map.get('pct'))
-  if (map.has('t')) out.testing = normalizeTesting(map.get('t'))
-  if (map.has('psd')) out.psd = normalizePsd(map.get('psd'))
+  if (map.has('t')) out.testing = normalizeTesting(keyword('t'))
+  if (map.has('psd')) out.psd = normalizePsd(keyword('psd'))
   if (map.has('rua')) {
     out.rua = map
       .get('rua')!
@@ -241,14 +257,13 @@ export function parseDmarcRecord(record: string): Partial<DmarcBuilderInput> {
   }
   if (map.has('fo')) {
     out.fo = normalizeFo(
-      map
-        .get('fo')!
+      keyword('fo')
         .split(/[:]/)
         .map((s) => s.trim())
     )
   }
-  if (map.has('adkim')) out.adkim = normalizeAlignment(map.get('adkim'))
-  if (map.has('aspf')) out.aspf = normalizeAlignment(map.get('aspf'))
+  if (map.has('adkim')) out.adkim = normalizeAlignment(keyword('adkim'))
+  if (map.has('aspf')) out.aspf = normalizeAlignment(keyword('aspf'))
   return out
 }
 
@@ -262,7 +277,7 @@ export function validateBuilderStep(
   if (step === 'reporting' || step === 'result') {
     if (!splitAddresses(input.rua).length) return 'builder.error.rua'
   }
-  const pct = normalizePct(input.pct)
-  if (pct < 1 || pct > 100) return 'builder.error.pct'
+  const pct = Number(input.pct)
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) return 'builder.error.pct'
   return null
 }

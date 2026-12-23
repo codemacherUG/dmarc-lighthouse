@@ -23,31 +23,53 @@ export class EmailInspectError extends Error {
 
 const HEADER_SCAN = 256 * 1024
 
-const IPV4_RE = /\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b/g
-const BRACKET_IP_RE = /\[(?:IPv6:)?([0-9a-f:.]+)\]/gi
+// Without the `g` flag: a global pattern remembers where its last match ended, and the next
+// header would be searched from there.
+const IPV4_RE = /\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b/
+const BRACKET_IP_RE = /\[(?:IPv6:)?([0-9a-f:.]+)\]/i
 const TLS_VERSION_RE = /(?:using\s+|version\s*=\s*)(TLS[v_]?[\d._]+)/i
 const TLS_CIPHER_RE = /(?:with\s+cipher|cipher\s*=)\s*([A-Za-z0-9_:-]+)/i
 
 const AUTH_RESULT_OK = new Set(['pass', 'ok', 'valid'])
 const AUTH_RESULT_BAD = new Set(['fail', 'hardfail', 'invalid', 'permerror'])
 
-/** Decode a file/buffer into RFC 5322 text (headers + start of body). */
-export function decodeEmailBytes(bytes: Uint8Array): string {
-  if (isOleCompound(bytes)) {
-    const headers = extractMsgRfc822(bytes)
-    if (!headers?.trim()) throw new EmailInspectError('unsupportedMsg')
-    return headers
-  }
+/**
+ * The bytes of the message itself: without a byte-order mark and without the line holding
+ * only a size that some exports put in front. Null for an Outlook `.msg`, which carries the
+ * headers but not the message as it was sent.
+ */
+export function rawEmailBytes(bytes: Uint8Array): Uint8Array | null {
+  if (isOleCompound(bytes)) return null
   let offset = 0
   if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     offset = 3
   }
-  const end = Math.min(bytes.length, offset + HEADER_SCAN)
-  let text = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(offset, end))
-  const firstNl = text.indexOf('\n')
-  if (firstNl > 0 && firstNl < 24 && /^\d+\s*$/.test(text.slice(0, firstNl))) {
-    text = text.slice(firstNl + 1)
+  const firstNl = bytes.indexOf(0x0a, offset)
+  if (firstNl > offset && firstNl - offset < 24) {
+    const firstLine = new TextDecoder('utf-8', { fatal: false }).decode(
+      bytes.subarray(offset, firstNl)
+    )
+    if (/^\d+\s*$/.test(firstLine)) {
+      offset = firstNl + 1
+      // Apple Mail (`.emlx`): the line holds the size of the message, a property list follows.
+      const end = offset + Number(firstLine)
+      if (end < bytes.length) return bytes.subarray(offset, end)
+    }
   }
+  return bytes.subarray(offset)
+}
+
+/** Decode a file/buffer into RFC 5322 text (headers + start of body). */
+export function decodeEmailBytes(bytes: Uint8Array): string {
+  const content = rawEmailBytes(bytes)
+  if (!content) {
+    const headers = extractMsgRfc822(bytes)
+    if (!headers?.trim()) throw new EmailInspectError('unsupportedMsg')
+    return headers
+  }
+  const text = new TextDecoder('utf-8', { fatal: false }).decode(
+    content.subarray(0, Math.min(content.length, HEADER_SCAN))
+  )
   return text.replace(/^\uFEFF/, '')
 }
 
@@ -107,20 +129,33 @@ export function decodeEncodedWords(value: string): string {
   )
 }
 
-function parseHeaderMap(raw: string): Map<string, string[]> {
+interface HeaderField {
+  /** Lower case. */
+  name: string
+  value: string
+}
+
+/** All header fields from top to bottom: each system puts its own above those it received. */
+function parseHeaderFields(raw: string): HeaderField[] {
   const unfolded = raw.replace(/\r\n[ \t]+/g, ' ').replace(/\n[ \t]+/g, ' ')
   const splitAt = unfolded.search(/\r?\n\r?\n/)
   const headerText = splitAt >= 0 ? unfolded.slice(0, splitAt) : unfolded
-  const map = new Map<string, string[]>()
+  const fields: HeaderField[] = []
   for (const line of headerText.split(/\r?\n/)) {
     const idx = line.indexOf(':')
     if (idx <= 0) continue
-    const key = line.slice(0, idx).trim().toLowerCase()
-    const value = line.slice(idx + 1).trim()
-    if (!key) continue
-    const list = map.get(key)
+    const name = line.slice(0, idx).trim().toLowerCase()
+    if (name) fields.push({ name, value: line.slice(idx + 1).trim() })
+  }
+  return fields
+}
+
+function headerMap(fields: readonly HeaderField[]): Map<string, string[]> {
+  const map = new Map<string, string[]>()
+  for (const { name, value } of fields) {
+    const list = map.get(name)
     if (list) list.push(value)
-    else map.set(key, [value])
+    else map.set(name, [value])
   }
   return map
 }
@@ -176,16 +211,32 @@ export function normalizeTlsVersion(raw: string | null): string | null {
   return `TLS ${match[1]}.${match[2] ?? '0'}`
 }
 
+/** Comments of a header, one level of nesting included: `(host [192.0.2.1] (may be forged))`. */
+function commentsOf(raw: string): string[] {
+  return [...raw.matchAll(/\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)].map((m) => m[1]!)
+}
+
+/**
+ * Address of the sending host. The receiving server notes what it saw in a comment; what
+ * stands before it is the name the sender gave, which may be an address of its choice.
+ */
 function extractFromIp(raw: string): string | null {
-  BRACKET_IP_RE.lastIndex = 0
-  const bracket = BRACKET_IP_RE.exec(raw)
-  if (bracket?.[1]) {
-    const inner = bracket[1]
-    if (inner.includes(':') || IPV4_RE.test(inner)) return inner.replace(/^IPv6:/i, '')
+  // `(EHLO [127.0.0.1])`, `(helo=x)`: also the sender's own words.
+  const recorded = raw.replace(/\b(?:helo|ehlo)[=\s]\s*[^\s()]+/gi, ' ')
+  for (const seen of commentsOf(recorded)) {
+    const inner = BRACKET_IP_RE.exec(seen)?.[1]
+    if (inner && (inner.includes(':') || IPV4_RE.test(inner))) return inner
+    const bare = seen
+      .split(/\s+/)
+      .find(
+        (word) =>
+          word.replace(IPV4_RE, '') === '' || /^[0-9a-f]*:[0-9a-f:.]*:[0-9a-f:.]*$/i.test(word)
+      )
+    if (bare) return bare
   }
-  IPV4_RE.lastIndex = 0
-  const v4 = raw.match(IPV4_RE)
-  return v4?.[0] ?? null
+  const inner = BRACKET_IP_RE.exec(recorded)?.[1]
+  if (inner && (inner.includes(':') || IPV4_RE.test(inner))) return inner
+  return IPV4_RE.exec(recorded)?.[0] ?? null
 }
 
 function tokenAfter(raw: string, keyword: string): string | null {
@@ -196,7 +247,10 @@ function tokenAfter(raw: string, keyword: string): string | null {
 }
 
 export function parseReceivedHop(raw: string): Omit<EmailHop, 'index'> {
-  const fromHost = tokenAfter(raw, 'from')
+  // The sending host is named first, or not at all: `by mx (Postfix, from userid 1000)` is a
+  // message the host created itself. Its address stands before the `by` clause.
+  const fromClause = /^\s*from\s/i.test(raw) ? raw.split(/\sby\s/i)[0]! : null
+  const fromHost = fromClause ? tokenAfter(fromClause, 'from') : null
   const byHost = tokenAfter(raw, 'by')
   const protocol = tokenAfter(raw, 'with')
   const id = tokenAfter(raw, 'id')
@@ -214,7 +268,7 @@ export function parseReceivedHop(raw: string): Omit<EmailHop, 'index'> {
   }
   return {
     fromHost: fromHost?.replace(/[;>,]+$/, '') ?? null,
-    fromIp: extractFromIp(raw),
+    fromIp: fromClause ? extractFromIp(fromClause) : null,
     byHost: byHost?.replace(/[;>,]+$/, '') ?? null,
     protocol: protocol ?? null,
     tlsVersion,
@@ -230,11 +284,22 @@ export function parseReceivedHop(raw: string): Omit<EmailHop, 'index'> {
 function splitAuthClauses(rest: string): string[] {
   const clauses: string[] = []
   let depth = 0
+  let quoted = false
+  let escaped = false
   let current = ''
   for (const ch of rest) {
-    if (ch === '(') depth += 1
+    if (escaped) {
+      escaped = false
+      current += ch
+      continue
+    }
+    if (ch === '\\' && (quoted || depth > 0)) escaped = true
+    else if (ch === '"' && depth === 0) quoted = !quoted
+    else if (quoted) {
+      // Brackets and semicolons in a quoted string are text.
+    } else if (ch === '(') depth += 1
     else if (ch === ')' && depth > 0) depth -= 1
-    if (ch === ';' && depth === 0) {
+    if (ch === ';' && depth === 0 && !quoted) {
       const trimmed = current.trim()
       if (trimmed) clauses.push(trimmed)
       current = ''
@@ -361,15 +426,131 @@ function isPrivateIp(ip: string | null | undefined): boolean {
   return a === 172 && b >= 16 && b <= 31
 }
 
-function isLocalHop(hop: EmailHop): boolean {
-  if (/^LMTP$/i.test(hop.protocol ?? '')) return true
-  if (isPrivateIp(hop.fromIp)) return true
+function isLocalHop(hop: Omit<EmailHop, 'index'>): boolean {
+  if (/^(?:LMTP|local|mapi)$/i.test(hop.protocol ?? '')) return true
+  // No sending host: the message was handed over inside one system, not sent over a network.
+  if (!hop.fromHost && !hop.fromIp) return true
+  // The recorded address decides; `localhost` may just be what the sender called itself.
+  if (hop.fromIp) return isPrivateIp(hop.fromIp)
   const hosts = `${hop.fromHost ?? ''} ${hop.byHost ?? ''}`
   return /\blocalhost\b/i.test(hosts)
 }
 
 function pickMethods(blocks: AuthResultsBlock[], method: string): AuthMethodResult[] {
   return blocks.flatMap((b) => b.methods.filter((m) => m.method === method))
+}
+
+function sameAuthserv(a: string, b: string): boolean {
+  const left = a.trim().toLowerCase()
+  const right = b.trim().toLowerCase()
+  if (left === right) return true
+  const org = organizationalDomain(left)
+  return Boolean(org) && org === organizationalDomain(right)
+}
+
+/** Host name for comparing: without brackets, trailing dot and other decoration. */
+function hostOrg(host: string | null | undefined): string | null {
+  const name = (host ?? '').replace(/^[[(<]+|[\])>.]+$/g, '').toLowerCase()
+  if (!name.includes('.') || /^[\d.:]+$/.test(name)) return null
+  const org = organizationalDomain(name)
+  // Exchange Online names its servers under both.
+  return org === 'office365.com' ? 'outlook.com' : org
+}
+
+/** Exchange Online notes no looked-up name for its own servers, only their IPv6 address. */
+const MICROSOFT_IPV6_RE = /^(?:2603:10[0-9a-f]{2}|2a01:111):/i
+
+/**
+ * True for a hop between two servers of the same organisation. The name the sender gave
+ * (HELO) proves nothing - spammers like to use the recipient's domain - so the name the
+ * receiving server looked up has to say so.
+ */
+function isInternalHop(hop: Omit<EmailHop, 'index'>): boolean {
+  const own = hostOrg(hop.byHost)
+  if (!own) return false
+  const comment = commentsOf(hop.raw.split(/\sby\s/i)[0]!)[0]?.trim() ?? ''
+  const lookedUp =
+    /^(?:unknown\b|[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.[a-z][a-z0-9-]*\.?(?=[\s[]|$))/i.exec(comment)
+  if (lookedUp) return hostOrg(lookedUp[0]) === own
+  return (
+    own === 'outlook.com' &&
+    hostOrg(hop.fromHost) === own &&
+    MICROSOFT_IPV6_RE.test(hop.fromIp ?? '')
+  )
+}
+
+/**
+ * The results to grade: those the receiving system wrote. Every system puts its headers
+ * above the ones it received, so the topmost hop that crosses into the receiver's network
+ * is the border - what stands below came with the message, and `dkim=pass` for a bank's
+ * domain costs a forger one line. The exception are headers right below that hop under the
+ * name of the server that took the message in (Gmail writes them there); a receiver removes
+ * headers that carry its own name from incoming mail (RFC 8601 §5).
+ *
+ * Within the network the topmost Authentication-Results header counts, with the ones the
+ * same delivery step added. It may say `none`: then nothing was checked, and whatever a
+ * header further down claims is not the receiver's word.
+ */
+function trustedResults(fields: readonly HeaderField[]): {
+  authResults: AuthResultsBlock[]
+  receivedSpf: Array<{ result: string; raw: string }>
+} {
+  const steps = fields.flatMap((field, at) => {
+    if (field.name !== 'received') return []
+    const hop = parseReceivedHop(field.value)
+    const local = isLocalHop(hop)
+    return [{ at, byHost: hop.byHost ?? '', local, crossing: !local && !isInternalHop(hop) }]
+  })
+  const border = steps.find((step) => step.crossing)
+  const borderAt = border?.at ?? fields.length
+  const nextStep = (at: number): number => steps.find((s) => s.at > at)?.at ?? fields.length
+
+  /** Right below `step` and under the name of the server that wrote it. */
+  const signedBelow = (step: { at: number; byHost: string }, at: number, name: string): boolean =>
+    at > step.at && at < nextStep(step.at) && Boolean(name) && sameAuthserv(name, step.byHost)
+
+  const blocks = fields.flatMap((field, at) =>
+    field.name === 'authentication-results' ? [{ at, block: parseAuthResults(field.value) }] : []
+  )
+  const anchor = blocks.find(
+    ({ at, block }) =>
+      at < borderAt || (border !== undefined && signedBelow(border, at, block.authservId))
+  )
+  const end = anchor ? steps.find((s) => s.at > anchor.at && !s.local) : undefined
+  const authResults = anchor
+    ? blocks.filter(({ at, block }) => {
+        if (at < anchor.at) return false
+        if (anchor.at > borderAt)
+          return border !== undefined && signedBelow(border, at, block.authservId)
+        if (!end || at < end.at) return true
+        return end.at <= borderAt && signedBelow(end, at, block.authservId)
+      })
+    : []
+
+  const receivedSpf = fields.flatMap((field, at) => {
+    if (field.name !== 'received-spf') return []
+    const parsed = parseReceivedSpf(field.value)
+    const checkedBy =
+      /\breceiver=([^;\s]+)/i.exec(field.value)?.[1] ??
+      /\(\s*([^:\s()]+):/.exec(field.value)?.[1] ??
+      ''
+    const own = at < borderAt || (border !== undefined && signedBelow(border, at, checkedBy))
+    return own ? [parsed] : []
+  })
+  // A header below the hop only adds what the ones above leave open: should the receiver
+  // not have removed a forged one under its name, it cannot outvote the real result.
+  const upTo = anchor && anchor.at < borderAt && end ? end.at : fields.length
+  const above = authResults.filter(({ at }) => at < upTo)
+  const reported = new Set(above.flatMap(({ block }) => block.methods.map((m) => m.method)))
+  const below = anchor?.block.authservId
+    ? authResults
+        .filter(({ at }) => at >= upTo)
+        .map(({ block }) => ({
+          ...block,
+          methods: block.methods.filter((m) => !reported.has(m.method))
+        }))
+    : []
+  return { authResults: [...above.map(({ block }) => block), ...below], receivedSpf }
 }
 
 function worse(current: EmailInspectStatus, next: EmailInspectStatus): EmailInspectStatus {
@@ -390,8 +571,11 @@ function check(
 function evaluate(input: {
   identity: EmailIdentity
   hops: EmailHop[]
+  /** Only what the receiving system wrote, see `trustedResults`. */
   authResults: AuthResultsBlock[]
   receivedSpf: Array<{ result: string; raw: string }>
+  /** The message carries results that cannot be attributed to the receiving system. */
+  untrustedResults: boolean
   dkimSignatures: DkimSignatureInfo[]
   arc: ArcSetInfo[]
   contentType: string | null
@@ -399,10 +583,11 @@ function evaluate(input: {
 }): { checks: EmailInspectCheck[]; status: EmailInspectStatus; verdictKey: string } {
   const checks: EmailInspectCheck[] = []
   const fromDomain = input.identity.fromDomain
-  const spfMethods = pickMethods(input.authResults, 'spf')
-  const dkimMethods = pickMethods(input.authResults, 'dkim')
-  const dmarcMethods = pickMethods(input.authResults, 'dmarc')
-  const bimiMethods = pickMethods(input.authResults, 'bimi')
+  const trusted = input.authResults
+  const spfMethods = pickMethods(trusted, 'spf')
+  const dkimMethods = pickMethods(trusted, 'dkim')
+  const dmarcMethods = pickMethods(trusted, 'dmarc')
+  const bimiMethods = pickMethods(trusted, 'bimi')
   const arcPass = input.arc.some((a) => a.cv === 'pass')
   const arcFail = input.arc.some((a) => a.cv === 'fail')
 
@@ -440,6 +625,10 @@ function evaluate(input: {
     )
   } else if (spfResult === 'softfail') {
     checks.push(check('spf', 'warn', 'email.check.spf', 'email.detail.spf.softfail'))
+  } else if (spfResult === 'neutral') {
+    checks.push(check('spf', 'warn', 'email.check.spf', 'email.detail.spf.neutral'))
+  } else if (spfResult === 'temperror') {
+    checks.push(check('spf', 'unknown', 'email.check.spf', 'email.detail.spf.temperror'))
   } else if (spfResult === 'none') {
     checks.push(check('spf', 'warn', 'email.check.spf', 'email.detail.spf.none'))
   } else if (AUTH_RESULT_BAD.has(spfResult) && arcPass) {
@@ -502,6 +691,11 @@ function evaluate(input: {
     checks.push(check('dmarc', 'ok', 'email.check.dmarc', 'email.detail.dmarc.pass'))
   } else if (dmarc.result === 'none') {
     checks.push(check('dmarc', 'warn', 'email.check.dmarc', 'email.detail.dmarc.none'))
+  } else if (dmarc.result === 'bestguesspass') {
+    // Microsoft: the domain publishes no DMARC record; with one, the message would pass.
+    checks.push(check('dmarc', 'warn', 'email.check.dmarc', 'email.detail.dmarc.bestguess'))
+  } else if (dmarc.result === 'temperror') {
+    checks.push(check('dmarc', 'unknown', 'email.check.dmarc', 'email.detail.dmarc.temperror'))
   } else {
     checks.push(
       check('dmarc', 'bad', 'email.check.dmarc', 'email.detail.dmarc.fail', {
@@ -524,7 +718,10 @@ function evaluate(input: {
     checks.push(
       check('alignment', 'warn', 'email.check.alignment', 'email.detail.alignment.spfOnly')
     )
-  } else if (!spfResult && dkimMethods.length === 0) {
+  } else if (dmarc && AUTH_RESULT_OK.has(dmarc.result)) {
+    // The receiver found an aligned result, even if its header does not name which.
+    checks.push(check('alignment', 'ok', 'email.check.alignment', 'email.detail.alignment.dmarc'))
+  } else if ((!spfResult || spfResult === 'temperror') && dkimMethods.length === 0) {
     if (alignedSignature) {
       checks.push(
         check('alignment', 'unknown', 'email.check.alignment', 'email.detail.alignment.unverified')
@@ -628,7 +825,14 @@ function evaluate(input: {
     )
   } else if (input.authResults.length === 0 && input.receivedSpf.length === 0) {
     checks.push(
-      check('authResults', 'unknown', 'email.check.authResults', 'email.detail.authResults.missing')
+      check(
+        'authResults',
+        'unknown',
+        'email.check.authResults',
+        input.untrustedResults
+          ? 'email.detail.authResults.untrusted'
+          : 'email.detail.authResults.missing'
+      )
     )
   }
 
@@ -637,9 +841,16 @@ function evaluate(input: {
     checks.push(check('spam', 'warn', 'email.check.spam', 'email.detail.spam.yes'))
   }
 
-  let status: EmailInspectStatus = 'ok'
-  for (const c of checks) status = worse(status, c.status)
   const dmarcStatus = checks.find((c) => c.id === 'dmarc')?.status
+  let status: EmailInspectStatus = 'ok'
+  for (const c of checks) {
+    // DMARC needs one of the two: with a DMARC pass, a failed SPF next to an aligned DKIM
+    // signature (a forwarded message, a newsletter service) is a remark, not a failure. Nor
+    // does one missing result leave the verdict open.
+    const single = c.id === 'spf' || c.id === 'dkim'
+    const open = c.status === 'bad' || c.status === 'unknown'
+    status = worse(status, dmarcStatus === 'ok' && single && open ? 'warn' : c.status)
+  }
   const verdictKey =
     dmarcStatus === 'ok' && status === 'warn'
       ? 'email.verdict.warn'
@@ -673,7 +884,8 @@ export function inspectEmail(source: string, fileName = 'message.eml'): EmailIns
   if (!trimmed) throw new EmailInspectError('empty')
   if (!looksLikeEmailMessage(trimmed)) throw new EmailInspectError('notEmail')
 
-  const headers = parseHeaderMap(trimmed)
+  const fields = parseHeaderFields(trimmed)
+  const headers = headerMap(fields)
   const from = parseMailbox(firstHeader(headers, 'from'))
   const returnPath = parseMailbox(firstHeader(headers, 'return-path'))
   const replyTo = parseMailbox(firstHeader(headers, 'reply-to'))
@@ -709,11 +921,13 @@ export function inspectEmail(source: string, fileName = 'message.eml'): EmailIns
     ...headerValues(headers, 'x-google-dkim-signature')
   ].map(parseDkimSignature)
   const arc = collectArc(headers)
+  const trusted = trustedResults(fields)
   const { checks, status, verdictKey } = evaluate({
     identity,
     hops,
-    authResults,
-    receivedSpf,
+    authResults: trusted.authResults,
+    receivedSpf: trusted.receivedSpf,
+    untrustedResults: authResults.length > 0 || receivedSpf.length > 0,
     dkimSignatures,
     arc,
     contentType: firstHeader(headers, 'content-type'),

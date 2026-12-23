@@ -51,7 +51,7 @@ export const en = {
   'rollout.title': 'Policy rollout',
   'rollout.close': 'Close',
   'rollout.hint':
-    'Reviews the last 30 days of a domain and recommends the next step towards p=reject. What counts are delivered fails from senders that still look legitimate — exactly the mail a stricter policy loses.',
+    'Reviews the last 30 days of a domain and recommends the next step towards p=reject. What counts are fails from senders that still look legitimate, even if they are already quarantined or rejected — exactly the mail a stricter policy loses.',
   'rollout.domain': 'Domain',
   'rollout.refresh': 'Re-check DNS',
   'rollout.copy': 'Copy',
@@ -74,6 +74,10 @@ export const en = {
   'rollout.verdict.blocked': 'Not ready for {stage} yet',
   'rollout.verdict.blockedBody':
     'Clear the open items first, otherwise legitimate senders lose their delivery.',
+  'rollout.verdict.unknown': 'No recommendation possible',
+  'rollout.verdict.unknownBody':
+    'It is not certain which policy currently applies. Clear the open item below first.',
+  'rollout.currentUnknown': 'cannot be determined',
   'rollout.verdict.done': 'Target reached: p=reject for 100%',
   'rollout.verdict.doneBody':
     'There is nothing stricter. Keep watching so new senders are not blocked unnoticed.',
@@ -85,33 +89,43 @@ export const en = {
   'rollout.metric.days': 'Days of data',
   'rollout.metric.orgs': 'Reporters',
   'rollout.metricHint.riskRate':
-    'Share of delivered fails from senders that look legitimate (forwarding, third party, configuration). A stricter policy loses this mail.',
+    'Share of fails from senders that look legitimate (forwarding, third party, configuration) in all mail except spoofing and recipient relays. A stricter policy loses this mail; under quarantine or reject it is held back already and therefore counts as well.',
   'rollout.metricHint.relay':
-    'Share of delivered fails on a second, internal path at the recipient, after the mail arrived there directly with a DMARC pass. Not part of the risk share, because it cannot be fixed in the DNS of the domain.',
+    'Share of fails on a second, internal path at the recipient, after the mail arrived there directly with a DMARC pass. Not part of the risk share, because it cannot be fixed in the DNS of the domain.',
   'rollout.metricHint.spoof':
-    'Delivered fails without any authentication — a stricter policy is meant to stop these.',
+    'Fails without any valid authentication, or only under a foreign domain whose own check fails — a stricter policy is meant to stop these.',
   'rollout.blockers': 'Open items',
   'rollout.blocker.dnsPending': 'DNS not checked yet.',
+  'rollout.blocker.dnsFailed':
+    'The DNS lookup failed (no network, or the resolver is unreachable). Without the published record there is no recommendation — check DNS again.',
+  'rollout.blocker.multipleRecords':
+    'Several DMARC records are published at _dmarc. Receivers then apply none of them — reduce them to one first.',
   'rollout.blocker.noRecord': 'No DMARC record published — start with p=none.',
   'rollout.blocker.noRua': 'The record has no rua= — without reports the rollout is blind.',
   'rollout.blocker.noData': 'No reports in this range.',
-  'rollout.blocker.lowVolume': 'Too little volume: {actual} of at least {limit} messages.',
-  'rollout.blocker.shortWindow': 'Range too short: {actual} of at least {limit} days.',
+  'rollout.blocker.lowVolume':
+    'Too little volume: {actual} of at least {limit} messages from the domain’s own senders.',
+  'rollout.blocker.shortWindow':
+    'Range too short: reports under the current policy span {actual} of at least {limit} days.',
+  'rollout.blocker.fewReportDays':
+    'Too few days with reports under the current policy: {actual} of at least {limit}.',
   'rollout.blocker.highRisk': 'Risky share {actual}% exceeds the limit of {limit}%.',
   'rollout.blocker.noSpf': 'No SPF record found.',
   'rollout.blocker.dkimMissing': 'At least one DKIM selector from the reports is missing in DNS.',
+  'rollout.blocker.dkimLookupFailed':
+    'At least one DKIM selector from the reports could not be looked up. If that persists, receivers cannot verify the signature either.',
   'rollout.sources': 'Fix these senders first',
   'rollout.sourceMeta': '{count} msgs · From {from}',
   'rollout.relay.title': 'Clarify with these recipients first',
   'rollout.relay.body':
     '{count} messages ({rate}%) arrived at these recipients directly with a DMARC pass and then failed on an internal path, for example through a security filter. This is not part of the risk share and does not hold up the step. Whether such mail still arrives under a stricter policy can only be seen at the recipient, e.g. in the headers of a mail received there.',
   'rollout.relay.recipientMeta': '{count} msgs',
+  'rollout.relay.more': 'Plus {count} more recipient domains with fewer messages.',
   'rollout.whatIf.title': 'What-if simulator',
-  'rollout.whatIf.hint':
-    'Estimates which currently delivered legitimate messages would be affected by stricter rules.',
+  'rollout.whatIf.hint': 'Estimates which legitimate messages would be affected by stricter rules.',
   'rollout.whatIf.reject': 'What happens with p=reject?',
   'rollout.whatIf.reject.hint':
-    'Counts delivered DMARC fails from sources that do not look like spoofing.',
+    'Counts DMARC fails from sources that do not look like spoofing — including those that end up in quarantine today.',
   'rollout.whatIf.strictDkim': 'What happens with strict DKIM alignment?',
   'rollout.whatIf.strictDkim.hint':
     'Counts currently passing mail that only survives through relaxed DKIM or relaxed SPF.',
@@ -123,8 +137,11 @@ export const en = {
   'rollout.whatIf.fix':
     'If you fix these {sources} senders first ({count} msgs), enforcement risk drops from {before}% to {after}%.',
   'rollout.whatIf.none': 'No affected legitimate sources in this scenario.',
+  'rollout.whatIf.relayNote':
+    'Not counted: {count} msgs on recipient relays. Whether they still arrive under p=reject is up to the recipient (see below).',
   'rollout.plan': 'Staging plan',
-  'rollout.stepCondition': 'From {days} days of data and a risky share ≤ {limit}%.',
+  'rollout.stepCondition':
+    'From {days} days of reports under the previous stage and a risky share ≤ {limit}%.',
   'rollout.stepConditionStart': 'Starting point: monitor only, nothing gets blocked.',
   'rollout.state.done': 'done',
   'rollout.state.current': 'current',
@@ -199,6 +216,8 @@ export const en = {
   'email.detail.spf.fail':
     'SPF {result} — the sending IP is not permitted for the envelope-from domain.',
   'email.detail.spf.softfail': 'SPF softfail — the policy discourages but does not block.',
+  'email.detail.spf.neutral': 'SPF neutral — the domain makes no statement about the sending IP.',
+  'email.detail.spf.temperror': 'SPF could not be checked on receipt (temporary error).',
   'email.detail.spf.none': 'No SPF result for this message.',
   'email.detail.spf.missing': 'No SPF in Authentication-Results or Received-SPF.',
   'email.detail.spf.skipped':
@@ -217,6 +236,10 @@ export const en = {
   'email.detail.dmarc.pass': 'DMARC pass — SPF or DKIM alignment holds.',
   'email.detail.dmarc.fail': 'DMARC {result} — neither SPF nor DKIM is aligned.',
   'email.detail.dmarc.none': 'DMARC result none.',
+  'email.detail.dmarc.bestguess':
+    'DMARC bestguesspass — the sender domain publishes no DMARC record; with a record the message would pass.',
+  'email.detail.dmarc.temperror':
+    'DMARC temperror — the receiver could not look up the DMARC record for the moment.',
   'email.detail.dmarc.missing':
     'No DMARC in Authentication-Results. The receiving side did not report it.',
   'email.detail.dmarc.skipped':
@@ -225,6 +248,8 @@ export const en = {
   'email.detail.alignment.dkimOnly':
     'Only DKIM is aligned to the From domain (common after forwarding).',
   'email.detail.alignment.spfOnly': 'Only SPF is aligned to the From domain.',
+  'email.detail.alignment.dmarc':
+    'DMARC pass — the receiver found a matching SPF or DKIM result, but its header does not list it.',
   'email.detail.alignment.none': 'Neither SPF nor DKIM is aligned to the From domain.',
   'email.detail.alignment.unknown':
     'Alignment cannot be proven — the receiver did not report SPF/DKIM.',
@@ -248,6 +273,8 @@ export const en = {
   'email.detail.encryption.pgp': 'OpenPGP signature or encryption detected.',
   'email.detail.authResults.missing':
     'No Authentication-Results. Without them SPF/DKIM/DMARC cannot be proven from the headers.',
+  'email.detail.authResults.untrusted':
+    'The results in the headers cannot be attributed to the receiver. They may have come with the message and therefore do not count.',
   'email.detail.authResults.skipped':
     'Authentication-Results is “none” — the receiver did not check SPF/DKIM/DMARC (typical of local delivery on the same system).',
   'email.detail.spam.yes': 'X-Spam-Status reports spam.',
@@ -560,7 +587,7 @@ export const en = {
   'settings.reportRetentionDays': 'Keep reports (days)',
   'settings.reportRetentionTitle': '0 = keep indefinitely',
   'settings.reportRetentionHint':
-    '0 = keep indefinitely. Older aggregate, forensic, and TLS-RPT reports are pruned automatically from the local cache on startup and after each fetch. DNS history, known source IPs, and sending services are kept.',
+    '0 = keep indefinitely. Older aggregate, forensic, and TLS-RPT reports are pruned automatically from the local cache on startup and after each fetch. DNS history, known source IPs, and sending services are kept. With the monthly PDF report on, the month still to be reported stays complete, even past this limit.',
   'settings.retentionPruneNow': 'Prune old reports now',
   'settings.retentionPruned': 'Removed {count} expired reports (> {days} days).',
   'settings.retentionDisabledNote': 'Retention is set to 0 (keep indefinitely).',
@@ -721,13 +748,16 @@ export const en = {
   'health.msgs': '{count} msgs',
   'health.window': '{days} days',
   'health.reason.dnsPending': 'DNS pending',
+  'health.reason.dnsFailed': 'DNS lookup failed',
   'health.reason.noDmarc': 'No DMARC record',
+  'health.reason.dmarcMultiple': 'Several DMARC records — receivers apply none',
   'health.reason.noSpf': 'No SPF record',
   'health.reason.spfInvalid': 'SPF syntax error (PermError)',
   'health.reason.lowPassRate': 'Health rate below 90%',
   'health.reason.policyNone': 'Policy p=none',
   'health.reason.passRateWarn': 'Health rate below 98%',
   'health.reason.dkimMissing': 'DKIM selector missing in DNS',
+  'health.reason.dkimLookupFailed': 'DKIM selector could not be looked up',
   'health.dkimMissingInDns': 'missing in DNS',
   'health.dkimUnverified': 'Unverified – not checked',
   'health.reason.reportAuthMissing': 'External report destination (rua) not authorized',
@@ -829,7 +859,7 @@ export const en = {
   'problems.catHint.unauthenticated':
     'Neither DKIM nor SPF provides a reliably authenticated domain. This may be spoofing, an unwanted client, or a configuration error and requires investigation.',
   'problems.catHint.recipientRelay':
-    'The report shows that the same recipient domain also received mail from this From domain directly, with a DMARC pass. This failure comes from an IP of the mailbox provider, with the envelope sender unchanged and no foreign DKIM signature. That matches a security filter at the recipient that hands the mail in a second time. Not fixable in the sender’s DNS.',
+    'The report shows that the same recipient domain also received mail from this From domain directly, with a DMARC pass. This failure comes from an IP of the mailbox provider, with the envelope sender unchanged and no DKIM signature other than the one on the direct delivery. That matches a security filter at the recipient that hands the mail in a second time. Not fixable in the sender’s DNS.',
   'problems.recipients': 'To: {list}',
   'problems.recipientsHint':
     'Recipient domains from the report (envelope_to), with message counts:',
@@ -862,7 +892,7 @@ export const en = {
   'diagnosis.verdictHint.forwarded':
     'The receiver report states a forwarding reason (e.g. mailing list or trusted_forwarder). This may explain the authentication mismatch but does not prove the forwarding was expected. Verify the route and recipient.',
   'diagnosis.verdictHint.recipientRelay':
-    'In the same report, the same recipient domain received mail from this From domain from another IP with a DMARC pass. The messages counted here come from an IP of the mailbox provider, with the envelope sender unchanged and no foreign DKIM signature. That points to a second check inside the recipient’s infrastructure, for example a security filter that changes the mail and hands it back. This proves the direct delivery, not how the recipient treats the second check.',
+    'In the same report, the same recipient domain received mail from this From domain from another IP with a DMARC pass. The messages counted here come from an IP of the mailbox provider, with the envelope sender unchanged and no DKIM signature other than the one on the direct delivery. That points to a second check inside the recipient’s infrastructure, for example a security filter that changes the mail and hands it back. This proves the direct delivery, not how the recipient treats the second check.',
   'diagnosis.section.sender': 'Technical association',
   'diagnosis.section.recipients': 'Recipients from the report',
   'diagnosis.section.auth': 'SPF & DKIM',
@@ -1081,6 +1111,7 @@ export const en = {
   'dns.dkimFound': 'found',
   'dns.dkimMissing': 'not found',
   'dns.dkimRevoked': 'revoked (empty p=)',
+  'dns.dkimInvalidKey': 'record present, but its key (p=) is incomplete or invalid',
   'dns.dkimWeakKey': 'weak key',
   'dns.dkimNone': 'DKIM: no selectors known — enter selectors or fetch reports again.',
   'dns.dkimLine': 'DKIM {selector}: {state}',
@@ -1168,7 +1199,7 @@ export const en = {
     'MTA-STS is set to testing — violations are only reported, not prevented.',
   'transport.reason.mtaStsNone': 'An MTA-STS policy with mode=none has no effect.',
   'transport.reason.policyMissing':
-    'MTA-STS record present, but the policy at https://mta-sts.<domain>/.well-known/mta-sts.txt cannot be fetched.',
+    'MTA-STS record present, but the policy at https://mta-sts.<domain>/.well-known/mta-sts.txt cannot be fetched or is invalid.',
   'transport.reason.mxNotCovered':
     'At least one MX host is missing from the MTA-STS policy — senders in enforce mode refuse delivery.',
   'transport.reason.shortMaxAge': 'max_age below one week — at least 604800 s is recommended.',
@@ -1292,6 +1323,7 @@ export const en = {
   'main.fetchInFlight': 'A fetch is already running.',
   'main.noAccount': 'No IMAP account configured.',
   'main.cacheCleared': 'Cache cleared.',
+  'main.cacheClearBusy': 'A fetch is running. Clear the cache once it has finished.',
   'main.knownSourcesReset':
     'Known sources reset. The next fetch will show every current sender as a new source.',
   'main.openReports': 'Open DMARC reports',
@@ -1316,6 +1348,11 @@ export const en = {
   'main.invalidDomain': 'Invalid domain.',
   'main.transportPolicyTooBig': 'MTA-STS policy is too large.',
   'main.transportPolicyInvalid': 'MTA-STS policy without a valid mode.',
+  'main.transportPolicyNoVersion':
+    'There is no MTA-STS policy at the policy address: the line “version: STSv1” is missing.',
+  'main.transportPolicyNoMaxAge':
+    'MTA-STS policy without a valid max_age (whole seconds, 31557600 at most).',
+  'main.transportPolicyNoMx': 'MTA-STS policy without an mx entry.',
   'main.passwordUnavailable': 'Password storage is not available on this system.',
   'main.hostMissing': 'IMAP host is missing.',
   'main.userMissing': 'Username is missing.',
@@ -1344,6 +1381,8 @@ export const en = {
   'imap.moving': 'Moving {count} messages to “{mailbox}”…',
   'imap.movedNote': 'Moved {count} message(s) to “{mailbox}”.',
   'imap.moveFailed': 'Move failed: {detail}',
+  'imap.searchFailed':
+    'The search in folder “{mailbox}” failed: the server rejected it or the connection dropped.',
   'imap.moveRejected': 'Move to “{mailbox}” was rejected by the server.',
   'imap.moveSameFolder': 'Source and archive folders are the same — move skipped.',
   'imap.markSeenOk': 'Marked {count} message(s) as read.',
@@ -1406,6 +1445,8 @@ export const en = {
   'builder.domain.loadDns': 'Load current DNS',
   'builder.domain.loading': 'Loading DNS for {domain}…',
   'builder.domain.loaded': 'Existing record loaded as a template.',
+  'builder.domain.inherited':
+    'No DMARC record of its own. The parent domain’s record applies with the policy {policy}, which is used as the starting point.',
   'builder.domain.missing': 'No DMARC record found — form keeps the defaults.',
   'builder.domain.error': 'DNS lookup failed: {message}',
   'builder.policy.headline': 'Choose policy',
@@ -1469,7 +1510,7 @@ export const en = {
   'builder.result.liveDifferent': 'Differs from the generated record.',
   'builder.error.domain': 'Please enter a valid domain (e.g. example.com).',
   'builder.error.rua': 'Please provide at least one RUA address.',
-  'builder.error.pct': 'pct must be between 1 and 100.',
+  'builder.error.pct': 'pct must be between 0 and 100.',
   'builder.reportAuth.hint':
     'The report address is in a foreign domain. Receivers that verify RFC 7489 §7.1 only send reports there if the operator of that domain publishes the following TXT record; not all receivers verify it. Reporting services usually cover this with a wildcard (*._report._dmarc) — the DNS check shows the state.',
   'builder.warning.pctDeprecated':
@@ -1494,6 +1535,8 @@ export const en = {
   'spfBuilder.domain.label': 'Domain',
   'spfBuilder.domain.loading': 'Loading DNS for {domain}…',
   'spfBuilder.domain.loaded': 'Existing SPF record loaded as a template.',
+  'spfBuilder.domain.errorContinue':
+    'DNS lookup failed: {message}. Press “Next” again to continue without the published record.',
   'spfBuilder.domain.missing': 'No SPF record found — form keeps the defaults.',
   'spfBuilder.domain.error': 'DNS lookup failed: {message}',
   'spfBuilder.mechanisms.headline': 'Allowed sources',
@@ -1509,11 +1552,16 @@ export const en = {
   'spfBuilder.mechanisms.ip6Placeholder': '2001:db8::1 or 2001:db8::/32',
   'spfBuilder.mechanisms.useA': 'Domain A/AAAA records (a)',
   'spfBuilder.mechanisms.useMx': 'Domain MX hosts (mx)',
+  'spfBuilder.mechanisms.other': 'Other terms',
+  'spfBuilder.mechanisms.otherPlaceholder': 'One term per line, e.g. a:mail.example.com',
+  'spfBuilder.mechanisms.otherHint':
+    'Written into the record as it is: a:/mx: with host names, exists:, redirect=, mechanisms with a qualifier such as -ip4:… This is also where the parts of a loaded record go that the fields above cannot hold.',
   'spfBuilder.mechanisms.all': 'Trailer (all)',
   'spfBuilder.mechanisms.allFail': '-all — fail (recommended)',
   'spfBuilder.mechanisms.allSoftfail': '~all — softfail',
   'spfBuilder.mechanisms.allNeutral': '?all — neutral',
   'spfBuilder.mechanisms.allPass': '+all — allow all (unsafe)',
+  'spfBuilder.mechanisms.allNone': 'no all — the record ends with redirect=',
   'spfBuilder.mechanisms.allHint': 'What happens to senders not matched by any mechanism.',
   'spfBuilder.result.headline': 'DNS record & expansion',
   'spfBuilder.result.body':
@@ -1525,6 +1573,8 @@ export const en = {
   'spfBuilder.result.copied': 'Copied',
   'spfBuilder.result.terms': 'Mechanisms',
   'spfBuilder.result.liveTitle': 'Currently in DNS',
+  'spfBuilder.result.liveUnknown':
+    'The published record is unknown because the DNS lookup failed. Check what is in DNS today before publishing this one.',
   'spfBuilder.result.liveMissing': 'No SPF record in DNS yet.',
   'spfBuilder.result.liveSame': 'Matches the generated record.',
   'spfBuilder.result.liveDifferent': 'Differs from the generated record.',
@@ -1550,9 +1600,9 @@ export const en = {
   'spfBuilder.expand.hint.lookupBudgetHigh':
     'High lookup usage ({lookups}/10) — little headroom if an included provider adds nested includes.',
   'spfBuilder.expand.hint.duplicateInclude':
-    'Duplicate {subject} — already included and wastes 1 DNS lookup.',
+    'Duplicate {subject} — already included and wastes DNS lookups ({lookups}).',
   'spfBuilder.expand.hint.nestedDuplicateInclude':
-    'Nested duplicate {subject} — already resolved via another branch (+1 DNS lookup).',
+    'Nested duplicate {subject} — already resolved via another branch and counted again (DNS lookups: +{lookups}).',
   'spfBuilder.expand.hint.redundantCidr':
     'Redundant network {subject} — already covered by {related}.',
   'spfBuilder.expand.hint.coveredByInclude':
@@ -1570,8 +1620,13 @@ export const en = {
   'spfBuilder.expand.loading': 'Expanding SPF…',
   'spfBuilder.expand.needRestart': 'Restart the app to enable SPF expansion.',
   'spfBuilder.error.domain': 'Please enter a valid domain (e.g. example.com).',
-  'spfBuilder.error.mechanisms': 'Provide at least one include, IP, a or mx.',
+  'spfBuilder.error.mechanisms': 'Provide at least one include, IP, a, mx or other term.',
   'spfBuilder.error.include': 'Invalid include hostname.',
+  'spfBuilder.error.other': '“Other terms” holds an invalid SPF term.',
+  'spfBuilder.error.redirectWithAll':
+    'redirect= is ignored as long as the record ends with all. Choose “no all” as the ending or remove redirect=.',
+  'spfBuilder.error.noAllWithoutRedirect':
+    'Without all the record needs exactly one redirect= under “Other terms”.',
 
   'tlsrptBuilder.title': 'Generate TLS-RPT record',
   'tlsrptBuilder.close': 'Close',

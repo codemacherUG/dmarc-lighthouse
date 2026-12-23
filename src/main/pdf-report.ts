@@ -8,7 +8,7 @@ import { buildDomainStats, mergeDomainHealth } from '../shared/analyze'
 import { getLocale, t } from '../shared/i18n'
 import { buildManagementReportHtml, type ManagementReportInput } from '../shared/report-html'
 import { buildEmailInspectReportHtml } from '../shared/email-inspect-html'
-import type { ReportPeriod } from '../shared/report-period'
+import { reportWindowMiddle, type ReportPeriod } from '../shared/report-period'
 import type {
   AnalyzeResult,
   DnsCheckResult,
@@ -327,17 +327,13 @@ export async function buildEmailInspectPdf(
   )
 }
 
-/** Reports whose measurement window overlaps the period. */
+/** Reports of the period: those whose measurement window has its middle in it. */
 export function reportsInPeriod(reports: ReportRow[], period: ReportPeriod): ReportRow[] {
   const from = new Date(period.from).getTime()
   const to = new Date(period.to).getTime()
   return reports.filter((report) => {
-    const begin = Date.parse(report.dateBegin)
-    const end = Date.parse(report.dateEnd)
-    const start = Number.isNaN(begin) ? end : begin
-    const stop = Number.isNaN(end) ? begin : end
-    if (Number.isNaN(start) || Number.isNaN(stop)) return false
-    return stop >= from && start < to
+    const middle = reportWindowMiddle(report.dateBegin, report.dateEnd)
+    return middle !== null && middle >= from && middle < to
   })
 }
 

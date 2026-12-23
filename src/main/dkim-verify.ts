@@ -74,12 +74,51 @@ export function canonicalizeDkimHeaderLine(rawLine: string, mode: 'simple' | 're
   const value = unfolded
     .slice(colon + 1)
     .replace(/[ \t]+/g, ' ')
-    .trim()
+    // Only blanks: `trim()` would also take the byte 0xA0, which ends an "à" in UTF-8.
+    .replace(/^ | $/g, '')
   return `${name}:${value}`
 }
 
+/**
+ * The signature header with the value of its `b=` tag removed, surrounding blanks and line
+ * folds included (RFC 6376 §3.5). The tag may also be the first of the header.
+ */
 function stripDkimBTagValue(rawDkimHeaderLine: string): string {
-  return rawDkimHeaderLine.replace(/(;\s*b\s*=\s*)([^;]*)/i, '$1')
+  const colon = rawDkimHeaderLine.indexOf(':')
+  return (
+    rawDkimHeaderLine.slice(0, colon + 1) +
+    rawDkimHeaderLine.slice(colon + 1).replace(/(^|;)(\s*b\s*=)[^;]*/i, '$1$2')
+  )
+}
+
+/**
+ * The message as a string with one character per byte. Canonicalisation only ever touches
+ * blanks and line ends, so every other byte reaches the hash exactly as it was sent - 8-bit
+ * text in any character set included. Pasted text has no bytes of its own; UTF-8 is what a
+ * mail client showing the source would have decoded it from.
+ */
+function byteString(rawEmail: string | Uint8Array): string {
+  return (
+    typeof rawEmail === 'string' ? Buffer.from(rawEmail, 'utf8') : Buffer.from(rawEmail)
+  ).toString('latin1')
+}
+
+/**
+ * The RSA key of a `p=` tag. RFC 6376 describes the PKCS#1 form, everyone publishes the
+ * SPKI form, and verifiers accept both. Null for a value that is no complete key, such as
+ * one a DNS panel cut off at 255 characters.
+ */
+export function rsaKeyFromDkimTag(p: string): ReturnType<typeof createPublicKey> | null {
+  const key = Buffer.from(p, 'base64')
+  for (const type of ['spki', 'pkcs1'] as const) {
+    try {
+      const parsed = createPublicKey({ key, format: 'der', type })
+      if (parsed.asymmetricKeyType === 'rsa') return parsed
+    } catch {
+      // not this form
+    }
+  }
+  return null
 }
 
 function publicKeyFromDkimDnsRecord(record: string): ReturnType<typeof createPublicKey> | null {
@@ -99,11 +138,7 @@ function publicKeyFromDkimDnsRecord(record: string): ReturnType<typeof createPub
         type: 'spki'
       })
     }
-    return createPublicKey({
-      key: Buffer.from(p, 'base64'),
-      format: 'der',
-      type: 'spki'
-    })
+    return k === 'rsa' ? rsaKeyFromDkimTag(p) : null
   } catch {
     return null
   }
@@ -114,9 +149,13 @@ function publicKeyFromDkimDnsRecord(record: string): ReturnType<typeof createPub
  * and the corresponding `_domainkey` TXT record.
  */
 export function verifyDkimSignatureCryptographically(
-  rawEmail: string,
+  rawEmail: string | Uint8Array,
   sig: DkimSignatureInfo,
-  dnsTxtRecord: string | null
+  dnsTxtRecord: string | null,
+  options: {
+    /** False when only the headers of the message are at hand (Outlook `.msg`). */
+    bodyAvailable?: boolean
+  } = {}
 ): { status: DkimCryptoStatus; detail: string | null } {
   const tags = parseTagMap(sig.raw.replace(/\r?\n[ \t]+/g, ' '))
   const algo = (tags.get('a') || sig.algorithm || 'rsa-sha256').toLowerCase()
@@ -135,19 +174,22 @@ export function verifyDkimSignatureCryptographically(
   }
 
   const hashAlg = algo.includes('sha1') ? 'sha1' : 'sha256'
-  const { headerLines, body } = splitRawHeadersAndBody(rawEmail)
+  const { headerLines, body } = splitRawHeadersAndBody(byteString(rawEmail))
   let canonBody = canonicalizeDkimBody(body, bodyCanon)
   const lTag = tags.get('l')
   if (lTag && /^\d+$/.test(lTag)) {
+    // One character is one byte here, see byteString().
     const limit = Number(lTag)
-    const buf = Buffer.from(canonBody, 'utf8')
-    if (limit < buf.length) {
-      canonBody = buf.subarray(0, limit).toString('utf8')
-    }
+    if (limit < canonBody.length) canonBody = canonBody.slice(0, limit)
   }
 
-  const bhActual = createHash(hashAlg).update(canonBody, 'utf8').digest('base64')
+  const bhActual = createHash(hashAlg).update(canonBody, 'latin1').digest('base64')
   if (bhActual !== bhExpected) {
+    // Headers alone - a `.msg` file, or only the header block pasted - say nothing about
+    // the body: that is a message that cannot be checked, not one that was altered.
+    if (options.bodyAvailable === false || !body.trim()) {
+      return { status: 'unverified', detail: 'Message body not available' }
+    }
     return { status: 'bodyMismatch', detail: `bh mismatch` }
   }
 
@@ -189,12 +231,13 @@ export function verifyDkimSignatureCryptographically(
     stripDkimBTagValue(dkimHeaderEntry.rawLine),
     headerCanon
   )
-  const signingInput = Buffer.from(`${signedHeaderLines.join('')}${strippedDkimLine}`, 'utf8')
+  const signingInput = Buffer.from(`${signedHeaderLines.join('')}${strippedDkimLine}`, 'latin1')
   const sigBytes = Buffer.from(bSignature, 'base64')
 
   try {
+    // RFC 8463 §3: Ed25519 signs the SHA-256 hash of the headers, not the headers themselves.
     const ok = algo.startsWith('ed25519')
-      ? verify(null, signingInput, pubKey, sigBytes)
+      ? verify(null, createHash('sha256').update(signingInput).digest(), pubKey, sigBytes)
       : verify(hashAlg, signingInput, pubKey, sigBytes)
     return ok
       ? { status: 'verified', detail: algo }

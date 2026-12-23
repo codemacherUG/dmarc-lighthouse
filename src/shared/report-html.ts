@@ -261,8 +261,18 @@ export function buildFindings(input: {
     findings.push({ key: 'pdf.finding.broken', params: { count: broken.length }, level: 'warn' })
   }
 
-  const relay = dashboard.problemSources.filter((s) => s.category === 'recipientRelay')
-  if (relay.length > 0) {
+  // Messages, not sources: a provider's IP often carries relay hops next to other failures.
+  const relayCount = dashboard.problemSources.reduce(
+    (sum, s) => sum + (s.categories?.recipientRelay ?? 0),
+    0
+  )
+  if (relayCount > 0) {
+    // Name the recipients of the sources where relays dominate; a source lists the recipients
+    // of all its failures, so mixed sources only serve as a fallback.
+    const dominant = dashboard.problemSources.filter((s) => s.category === 'recipientRelay')
+    const relay = dominant.length
+      ? dominant
+      : dashboard.problemSources.filter((s) => (s.categories?.recipientRelay ?? 0) > 0)
     const byRecipient = new Map<string, number>()
     for (const source of relay) {
       for (const r of source.recipients ?? []) {
@@ -276,7 +286,7 @@ export function buildFindings(input: {
     findings.push({
       key: 'pdf.finding.recipientRelay',
       params: {
-        count: relay.reduce((sum, s) => sum + s.count, 0),
+        count: relayCount,
         recipients: recipients.join(', ')
       },
       level: 'warn'
@@ -490,7 +500,7 @@ export function buildManagementReportHtml(input: ManagementReportInput): string 
     ${kpiTile(tr('pdf.kpiMessages'), num(aggregate.total, locale), tr('pdf.kpiReports', { count: num(aggregate.reportCount, locale) }))}
     ${kpiTile(tr('pdf.kpiPassRate'), pct(aggregate.passRate, locale), tr('pdf.kpiPassing', { count: num(aggregate.passing, locale) }))}
     ${kpiTile(tr('pdf.kpiFailing'), num(aggregate.failing, locale), tr('pdf.kpiDelivered', { count: num(deliveredFails, locale) }))}
-    ${kpiTile(tr('pdf.kpiDomains'), num(aggregate.domains.length, locale), tr('pdf.kpiOrgs', { count: num(dashboard.byOrg.length, locale) }))}
+    ${kpiTile(tr('pdf.kpiDomains'), num(aggregate.domains.length, locale), tr('pdf.kpiOrgs', { count: num(dashboard.orgCount ?? dashboard.byOrg.length, locale) }))}
   </div>
 </section>
 

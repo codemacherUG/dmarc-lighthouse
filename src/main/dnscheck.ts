@@ -1,4 +1,4 @@
-import { createPublicKey, X509Certificate } from 'crypto'
+import { X509Certificate } from 'crypto'
 import {
   bimiHost,
   BIMI_SVG_MAX_BYTES,
@@ -9,6 +9,7 @@ import {
   parseBimiRecord,
   validateBimiSvgContent
 } from '../shared/bimi-builder'
+import { isDmarcRecord } from '../shared/dmarc-builder'
 import { externalReportTargets, isReportAuthRecord } from '../shared/dmarc-report-auth'
 import type {
   BimiAuthorityValidation,
@@ -34,6 +35,7 @@ import {
   resolveTxtReliable,
   withDnsTimeout
 } from './dns-env'
+import { rsaKeyFromDkimTag } from './dkim-verify'
 import { encodeQuery } from './dnswire'
 import { loadSettings } from './settings'
 import { normalizeDkimSelector } from '../shared/dkim-selector'
@@ -151,21 +153,25 @@ export async function checkDnssec(
 
 export function parseDmarcPolicy(records: string[]): {
   policy: string | null
+  /** `sp=`: what subdomains without a record of their own get instead of `p=`. */
+  subdomainPolicy: string | null
   rua: string | null
   ruf: string | null
   testing: boolean
   np: string | null
   psd: boolean
 } {
-  const joined = records.find((r) => /v\s*=\s*DMARC1/i.test(r)) ?? records[0] ?? ''
+  const joined = records.find(isDmarcRecord) ?? ''
   const policyMatch = joined.match(/(?:^|;)\s*p\s*=\s*([^;\s]+)/i)
+  const spMatch = joined.match(/(?:^|;)\s*sp\s*=\s*([^;\s]+)/i)
   const ruaMatch = joined.match(/(?:^|;)\s*rua\s*=\s*([^;]+)/i)
   const rufMatch = joined.match(/(?:^|;)\s*ruf\s*=\s*([^;]+)/i)
   const tMatch = joined.match(/(?:^|;)\s*t\s*=\s*([^;\s]+)/i)
   const npMatch = joined.match(/(?:^|;)\s*np\s*=\s*([^;\s]+)/i)
   const psdMatch = joined.match(/(?:^|;)\s*psd\s*=\s*([^;\s]+)/i)
   return {
-    policy: policyMatch?.[1]?.trim() ?? null,
+    policy: policyMatch?.[1]?.trim().toLowerCase() ?? null,
+    subdomainPolicy: spMatch?.[1]?.trim().toLowerCase() ?? null,
     rua: ruaMatch?.[1]?.trim() ?? null,
     ruf: rufMatch?.[1]?.trim() ?? null,
     // RFC 9989: t=y marks a testing rollout stage.
@@ -234,6 +240,25 @@ async function findAuthoritativeNs(domain: string): Promise<AuthoritativeNs | nu
   return null
 }
 
+/**
+ * True when a service label at or above `name` (`_dmarc`, `_domainkey`) is delegated to
+ * other name servers. The domain's own server then answers "no data" with a referral,
+ * which says nothing about the record.
+ */
+async function isServiceNameDelegated(name: string): Promise<boolean> {
+  const labels = name.split('.')
+  const last = labels.findLastIndex((label) => label.startsWith('_'))
+  for (let i = 0; i <= last; i++) {
+    try {
+      if ((await resolveNsReliable(labels.slice(i).join('.'))).length > 0) return true
+    } catch (err) {
+      // Not known: let the recursive resolver decide, which reports an outage as such.
+      if (!isEmptyDnsError(err)) return true
+    }
+  }
+  return false
+}
+
 export async function resolveTxtRecords(
   name: string,
   auth: AuthResolver | null
@@ -254,7 +279,7 @@ export async function resolveTxtRecords(
     } catch (err) {
       if (!isEmptyDnsError(err)) return resolveTxtReliable(name)
     }
-    return []
+    return (await isServiceNameDelegated(name)) ? resolveTxtReliable(name) : []
   }
   return resolveTxtReliable(name)
 }
@@ -292,18 +317,29 @@ export async function discoverDmarcRecords(
   domain: string,
   auth: AuthResolver | null
 ): Promise<{ zone: string; records: string[]; treeWalked: boolean; error?: string }> {
-  let lastError: string | undefined
   for (const [index, zone] of ancestorZones(domain).entries()) {
     try {
-      const records = flattenTxt(await resolveTxtRecords(`_dmarc.${zone}`, auth))
-      if (records.some((r) => /v\s*=\s*DMARC1/i.test(r))) {
+      // Other TXT values at the name (a stray SPF record, a verification token) are no
+      // DMARC records; listed first they would otherwise be read as the policy.
+      const records = flattenTxt(await resolveTxtRecords(`_dmarc.${zone}`, auth)).filter(
+        isDmarcRecord
+      )
+      if (records.length > 0) {
         return { zone, records, treeWalked: index > 0 }
       }
     } catch (err) {
-      if (!isEmptyDnsError(err)) lastError = err instanceof Error ? err.message : String(err)
+      if (isEmptyDnsError(err)) continue
+      // This name could not be read. A record further up must not stand in for it: one
+      // at this name would take precedence, and nobody knows whether there is one.
+      return {
+        zone: domain,
+        records: [],
+        treeWalked: false,
+        error: err instanceof Error ? err.message : String(err)
+      }
     }
   }
-  return { zone: domain, records: [], treeWalked: false, error: lastError }
+  return { zone: domain, records: [], treeWalked: false }
 }
 
 /**
@@ -337,6 +373,8 @@ export async function checkReportAuthorization(
 interface ParsedDkimKeyInfo {
   found: boolean
   revoked: boolean
+  /** The `p=` value is no usable public key. */
+  invalidKey?: boolean
   keyType: string
   keyBits: number | null
   weakKey: boolean
@@ -388,34 +426,30 @@ export function inspectDkimRecord(record: string | null | undefined): ParsedDkim
 
   let keyBits: number | null = null
   if (keyType === 'ed25519') {
-    try {
-      const bytes = Buffer.from(pRaw, 'base64')
-      if (bytes.length === 32) keyBits = 256
-    } catch {
-      keyBits = null
-    }
-  } else {
-    try {
-      const der = Buffer.from(pRaw, 'base64')
-      const keyObj = createPublicKey({ key: der, format: 'der', type: 'spki' })
-      const details = keyObj.asymmetricKeyDetails
-      if (typeof details?.modulusLength === 'number') {
-        keyBits = details.modulusLength
-      }
-    } catch {
-      // Fallback heuristic from base64 SPKI length when sample/test records use synthetic base64
-      keyBits = null
+    if (Buffer.from(pRaw, 'base64').length === 32) keyBits = 256
+  } else if (keyType === 'rsa') {
+    keyBits = rsaKeyFromDkimTag(pRaw)?.asymmetricKeyDetails?.modulusLength ?? null
+  }
+  // A key no receiver can read (cut off, mistyped, unknown type) verifies nothing: every
+  // signature made with this selector fails, as if the record were missing.
+  if (keyBits == null) {
+    return {
+      found: false,
+      revoked: false,
+      invalidKey: true,
+      keyType,
+      keyBits: null,
+      weakKey: false,
+      testing
     }
   }
-
-  const weakKey = keyType === 'rsa' && keyBits != null && keyBits <= 1024
 
   return {
     found: true,
     revoked: false,
     keyType,
     keyBits,
-    weakKey,
+    weakKey: keyType === 'rsa' && keyBits <= 1024,
     testing
   }
 }
@@ -437,12 +471,15 @@ async function checkDkimSelector(
       found: info.found,
       record,
       revoked: info.revoked,
+      ...(info.invalidKey ? { invalidKey: true } : {}),
       keyType: info.keyType,
       keyBits: info.keyBits,
       weakKey: info.weakKey,
       testing: info.testing
     }
   } catch (err) {
+    // No such name is an answer (the selector is missing), not a failed lookup.
+    if (isEmptyDnsError(err)) return { selector, found: false, record: null }
     return {
       selector,
       found: false,
@@ -603,20 +640,30 @@ export async function checkDomainDns(
     checkedAt
   }
 
+  // Set once a resolver error (not "no such record") kept the DMARC or SPF record from
+  // being read: the sign of being offline. A single DKIM selector that fails to resolve
+  // (a broken CNAME target) is a finding about that selector and carries its own `error`.
+  let lookupFailed = false
   try {
     const discovered = await discoverDmarcRecords(domain, auth)
     result.dmarc.records = discovered.records
-    result.dmarc.found = discovered.records.some((r) => /v\s*=\s*DMARC1/i.test(r))
+    result.dmarc.found = discovered.records.length > 0
+    if (discovered.records.length > 1) result.dmarc.multipleRecords = true
     result.dmarc.host = `_dmarc.${discovered.zone}`
     result.dmarc.treeWalked = discovered.treeWalked
     const parsed = parseDmarcPolicy(discovered.records)
-    result.dmarc.policy = parsed.policy
+    // A record found further up applies through its `sp=` when it has one.
+    result.dmarc.policy =
+      discovered.treeWalked && parsed.subdomainPolicy ? parsed.subdomainPolicy : parsed.policy
     result.dmarc.rua = parsed.rua
     result.dmarc.ruf = parsed.ruf
     result.dmarc.testing = parsed.testing
     result.dmarc.np = parsed.np
     result.dmarc.psd = parsed.psd
-    if (discovered.error && !result.dmarc.found) result.dmarc.error = discovered.error
+    if (discovered.error && !result.dmarc.found) {
+      result.dmarc.error = discovered.error
+      lookupFailed = true
+    }
     if (result.dmarc.found) {
       result.dmarc.reportAuth = await checkReportAuthorization(
         discovered.zone,
@@ -626,6 +673,7 @@ export async function checkDomainDns(
     }
   } catch (err) {
     result.dmarc.error = err instanceof Error ? err.message : String(err)
+    if (!result.dmarc.found && !isEmptyDnsError(err)) lookupFailed = true
   }
 
   try {
@@ -642,6 +690,7 @@ export async function checkDomainDns(
     }
   } catch (err) {
     result.spf.error = err instanceof Error ? err.message : String(err)
+    if (!isEmptyDnsError(err)) lookupFailed = true
   }
 
   const settings = loadSettings().global
@@ -667,6 +716,7 @@ export async function checkDomainDns(
   result.bimi = bimi
   result.mx = mx
   if (dnssec) result.dnssec = dnssec
+  if (lookupFailed) result.lookupFailed = true
 
   return result
 }

@@ -1,5 +1,10 @@
 import { t } from '../shared/i18n'
-import { decodeEmailBytes, EmailInspectError, inspectEmail } from '../shared/email-inspect'
+import {
+  decodeEmailBytes,
+  EmailInspectError,
+  inspectEmail,
+  rawEmailBytes
+} from '../shared/email-inspect'
 import type {
   DkimSignatureInfo,
   EmailInspectResponse,
@@ -34,8 +39,14 @@ async function lookupDkimDnsRecord(domain: string, selector: string): Promise<st
   }
 }
 
+/** What the signatures are checked against: the whole message, byte for byte where known. */
+interface RawEmail {
+  source: string | Uint8Array
+  bodyAvailable: boolean
+}
+
 async function verifyDkimSignatures(
-  rawText: string,
+  raw: RawEmail,
   signatures: DkimSignatureInfo[]
 ): Promise<DkimSignatureInfo[]> {
   if (signatures.length === 0) return signatures
@@ -45,7 +56,9 @@ async function verifyDkimSignatures(
         return { ...sig, cryptoStatus: 'unverified' as const }
       }
       const dnsRecord = await lookupDkimDnsRecord(sig.domain, sig.selector)
-      const verified = verifyDkimSignatureCryptographically(rawText, sig, dnsRecord)
+      const verified = verifyDkimSignatureCryptographically(raw.source, sig, dnsRecord, {
+        bodyAvailable: raw.bodyAvailable
+      })
       return {
         ...sig,
         cryptoStatus: verified.status,
@@ -56,7 +69,7 @@ async function verifyDkimSignatures(
 }
 
 async function enrichAndVerifyEmail(
-  rawText: string,
+  raw: RawEmail,
   result: EmailInspectResult
 ): Promise<EmailInspectResult> {
   const ips = [
@@ -64,7 +77,7 @@ async function enrichAndVerifyEmail(
   ]
   const [infos, verifiedSigs] = await Promise.all([
     ips.length > 0 ? resolveIps(ips).catch((): IpInfo[] => []) : Promise.resolve<IpInfo[]>([]),
-    verifyDkimSignatures(rawText, result.dkimSignatures)
+    verifyDkimSignatures(raw, result.dkimSignatures)
   ])
   const byIp = new Map<string, IpInfo>(infos.map((info) => [info.ip, info] as const))
   return {
@@ -84,7 +97,12 @@ export async function inspectEmailBuffer(
   try {
     const text = decodeEmailBytes(data)
     const result = inspectEmail(text, fileName)
-    return { ok: true, result: await enrichAndVerifyEmail(text, result) }
+    // The checks read the first part of the message as text; a signature covers all of it.
+    const bytes = rawEmailBytes(data)
+    const raw: RawEmail = bytes
+      ? { source: bytes, bodyAvailable: true }
+      : { source: text, bodyAvailable: false }
+    return { ok: true, result: await enrichAndVerifyEmail(raw, result) }
   } catch (err) {
     return mapError(err)
   }
@@ -96,7 +114,9 @@ export async function inspectEmailText(
 ): Promise<EmailInspectResponse> {
   try {
     const result = inspectEmail(text, fileName)
-    return { ok: true, result: await enrichAndVerifyEmail(text, result) }
+    // Blank lines in front of pasted text would read as the end of the headers.
+    const raw: RawEmail = { source: text.replace(/^\s+/, ''), bodyAvailable: true }
+    return { ok: true, result: await enrichAndVerifyEmail(raw, result) }
   } catch (err) {
     return mapError(err)
   }

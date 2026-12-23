@@ -25,6 +25,7 @@ import {
   getLatestDnsHistoryCheckAt,
   importReports,
   isRereadOfferOpen,
+  lastFetchAtFor,
   listAllDomainDkimSelectors,
   loadCachedReports,
   mergeReports,
@@ -140,7 +141,7 @@ function dnsResult(input: {
   checkedAt: string
   dmarc?: string
   spf?: string
-  dkim?: Array<{ selector: string; record: string | null }>
+  dkim?: Array<{ selector: string; record: string | null; error?: string }>
 }): DnsCheckResult {
   return {
     domain: 'example.com',
@@ -158,6 +159,7 @@ function dnsResult(input: {
       selectors: (input.dkim ?? []).map((item) => ({
         selector: item.selector,
         found: Boolean(item.record),
+        ...(item.error ? { error: item.error } : {}),
         record: item.record
       }))
     },
@@ -950,6 +952,85 @@ describe('sqlite cache', () => {
     ).toEqual([['dkim-key-removed', 's1']])
   })
 
+  it('reports no DKIM change around a selector lookup that failed', () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-cache-'))
+    setCacheUserDataForTests(dir)
+    const base = { dmarc: 'v=DMARC1; p=reject', spf: 'v=spf1 -all' }
+    const key = { selector: 's1', record: 'v=DKIM1; p=one' }
+
+    recordDnsHistory(dnsResult({ ...base, checkedAt: '2026-08-19T08:00:00.000Z', dkim: [key] }))
+    // The lookup timed out: nothing is known about the key, so nothing was removed.
+    recordDnsHistory(
+      dnsResult({
+        ...base,
+        checkedAt: '2026-08-19T09:00:00.000Z',
+        dkim: [{ selector: 's1', record: null, error: 'queryTxt ETIMEOUT' }]
+      })
+    )
+    // And the key that answers again an hour later is not a new one.
+    recordDnsHistory(dnsResult({ ...base, checkedAt: '2026-08-19T10:00:00.000Z', dkim: [key] }))
+
+    expect(getDnsHistory('example.com').drifts).toEqual([])
+
+    // A key replaced during the outage of the lookup still shows up afterwards.
+    recordDnsHistory(
+      dnsResult({
+        ...base,
+        checkedAt: '2026-08-19T11:00:00.000Z',
+        dkim: [{ selector: 's1', record: null, error: 'queryTxt ETIMEOUT' }]
+      })
+    )
+    recordDnsHistory(
+      dnsResult({
+        ...base,
+        checkedAt: '2026-08-19T12:00:00.000Z',
+        dkim: [{ selector: 's1', record: 'v=DKIM1; p=two' }]
+      })
+    )
+    expect(getDnsHistory('example.com').drifts.map((e) => e.kind)).toEqual(['dkim-key-changed'])
+  })
+
+  it('compares each DKIM selector with the last check that asked for it', () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-cache-'))
+    setCacheUserDataForTests(dir)
+    const base = { dmarc: 'v=DMARC1; p=reject', spf: 'v=spf1 -all' }
+    const check = (hour: string, dkim: Array<{ selector: string; record: string | null }>): void =>
+      void recordDnsHistory(
+        dnsResult({ ...base, checkedAt: `2026-08-19T${hour}:00:00.000Z`, dkim })
+      )
+
+    // A check from a wizard, without selectors, is no baseline for DKIM.
+    check('07', [])
+    check('08', [{ selector: 's1', record: 'v=DKIM1; p=one' }])
+    check('09', [])
+    check('10', [{ selector: 's1', record: 'v=DKIM1; p=one' }])
+    expect(getDnsHistory('example.com').drifts).toEqual([])
+
+    check('11', [])
+    check('12', [{ selector: 's1', record: null }])
+    expect(getDnsHistory('example.com').drifts.map((e) => e.kind)).toEqual(['dkim-key-removed'])
+  })
+
+  it('stores a finite failing total and the time of the fetch', () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-cache-'))
+    setCacheUserDataForTests(dir)
+    expect(lastFetchAtFor('acct1')).toBeNull()
+
+    const before = Date.now()
+    // A crafted report can push a sum to Infinity; the column takes no NULL.
+    saveCache({
+      accountKey: 'acct1',
+      reports: [sampleReport('r1')],
+      lastUid: 1,
+      lastFailingTotal: Number.POSITIVE_INFINITY,
+      knownSourceIps: []
+    })
+
+    expect(loadCachedReports('acct1').meta.lastFailingTotal).toBe(0)
+    expect(Date.parse(lastFetchAtFor('acct1') ?? '')).toBeGreaterThanOrEqual(before)
+    expect(lastFetchAtFor('other')).toBeNull()
+  })
+
   it('correlates a DNS drift with a later DMARC fail-rate increase', () => {
     dir = mkdtempSync(join(tmpdir(), 'dmarc-cache-'))
     setCacheUserDataForTests(dir)
@@ -1092,6 +1173,25 @@ describe('sqlite cache', () => {
     expect(getDnsHistory('example.com').drifts.map((event) => event.title)).toContain(
       'MTA-STS Policy geändert'
     )
+  })
+
+  it('reports no MTA-STS change while the policy host does not answer', () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-cache-'))
+    setCacheUserDataForTests(dir)
+    const at = (hour: string, mode: 'testing' | 'enforce' | null): TransportSecurityResult => {
+      const result = transportResult(`2026-08-19T${hour}:00:00.000Z`, mode ?? 'testing')
+      Object.assign(result.mtaSts, { id: '1', records: ['v=STSv1; id=1'] })
+      if (!mode) Object.assign(result.mtaSts, { policy: null, policyUnreachable: true })
+      return result
+    }
+    recordTransportHistory(at('08', 'testing'))
+    recordTransportHistory(at('09', null))
+    recordTransportHistory(at('10', 'testing'))
+    expect(getDnsHistory('example.com').drifts).toEqual([])
+
+    recordTransportHistory(at('11', null))
+    recordTransportHistory(at('12', 'enforce'))
+    expect(getDnsHistory('example.com').drifts).toHaveLength(1)
   })
 
   it('appends newly saved reports without dropping the rest', () => {

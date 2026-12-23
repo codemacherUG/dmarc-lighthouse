@@ -412,6 +412,7 @@ export const spfBuilderIp6El = document.getElementById('spf-builder-ip6') as HTM
 export const spfBuilderUseAEl = document.getElementById('spf-builder-use-a') as HTMLInputElement
 export const spfBuilderUseMxEl = document.getElementById('spf-builder-use-mx') as HTMLInputElement
 export const spfBuilderAllEl = document.getElementById('spf-builder-all') as HTMLSelectElement
+export const spfBuilderOtherEl = document.getElementById('spf-builder-other') as HTMLTextAreaElement
 export const spfBuilderResultEl = document.getElementById('spf-builder-result') as HTMLDivElement
 export const spfBuilderLiveEl = document.getElementById('spf-builder-live') as HTMLDivElement
 export const spfBuilderExpandEl = document.getElementById('spf-builder-expand') as HTMLDivElement

@@ -10,12 +10,13 @@ import {
   SPF_BUILDER_STEPS,
   spfRecordsEquivalent,
   spfStepIndex,
+  termsToList,
+  validateSpfBuilderStep,
   validateSpfRecordSyntax,
-  type SpfAllQualifier,
   type SpfBuilderInput,
   type SpfBuilderStep
 } from '../../shared/spf-builder'
-import { t } from '../../shared/i18n'
+import { t, type MessageKey } from '../../shared/i18n'
 import type { SpfExpandResult, SpfLookupTreeNode, SpfOptimizationHint } from '../../shared/types'
 import {
   btnCloseSpfBuilder,
@@ -32,6 +33,7 @@ import {
   spfBuilderIp4El,
   spfBuilderIp6El,
   spfBuilderLiveEl,
+  spfBuilderOtherEl,
   spfBuilderResultEl,
   spfBuilderStepsEl,
   spfBuilderUseAEl,
@@ -50,6 +52,10 @@ import {
 
 let currentStep: SpfBuilderStep = 'domain'
 let liveDnsValue: string | null = null
+/** Domain whose published record filled the form last. */
+let templateDomain: string | null = null
+/** Domain whose published record could not be read; the wizard then says so. */
+let unreadableDomain: string | null = null
 let expandBusy = false
 let dnsBusy = false
 
@@ -61,7 +67,9 @@ function readInput(): SpfBuilderInput {
     ip6: linesToList(spfBuilderIp6El.value),
     useA: spfBuilderUseAEl.checked,
     useMx: spfBuilderUseMxEl.checked,
-    all: normalizeSpfAll(spfBuilderAllEl.value)
+    other: termsToList(spfBuilderOtherEl.value),
+    all: normalizeSpfAll(spfBuilderAllEl.value),
+    template: liveDnsValue
   }
 }
 
@@ -72,6 +80,7 @@ function fillForm(input: Partial<SpfBuilderInput>): void {
   if (input.ip6 != null) spfBuilderIp6El.value = listToLines(input.ip6)
   if (input.useA != null) spfBuilderUseAEl.checked = input.useA
   if (input.useMx != null) spfBuilderUseMxEl.checked = input.useMx
+  if (input.other != null) spfBuilderOtherEl.value = listToLines(input.other)
   if (input.all != null) spfBuilderAllEl.value = input.all
 }
 
@@ -100,14 +109,9 @@ function validateCurrentStep(): boolean {
     return false
   }
   if (currentStep === 'mechanisms') {
-    const hasMechanism =
-      input.includes.length > 0 ||
-      input.ip4.length > 0 ||
-      input.ip6.length > 0 ||
-      input.useA ||
-      input.useMx
-    if (!hasMechanism) {
-      spfBuilderFooterHintEl.textContent = t('spfBuilder.error.mechanisms')
+    const error = validateSpfBuilderStep('mechanisms', input)
+    if (error) {
+      spfBuilderFooterHintEl.textContent = t(error as MessageKey)
       return false
     }
   }
@@ -193,9 +197,15 @@ function formatOptimizationHint(hint: SpfOptimizationHint): string {
     case 'lookup-budget-high':
       return t('spfBuilder.expand.hint.lookupBudgetHigh', { lookups: hint.lookups ?? 0 })
     case 'duplicate-include':
-      return t('spfBuilder.expand.hint.duplicateInclude', { subject: hint.subject ?? '' })
+      return t('spfBuilder.expand.hint.duplicateInclude', {
+        subject: hint.subject ?? '',
+        lookups: hint.lookups ?? 1
+      })
     case 'nested-duplicate-include':
-      return t('spfBuilder.expand.hint.nestedDuplicateInclude', { subject: hint.subject ?? '' })
+      return t('spfBuilder.expand.hint.nestedDuplicateInclude', {
+        subject: hint.subject ?? '',
+        lookups: hint.lookups ?? 1
+      })
     case 'redundant-cidr':
       return t('spfBuilder.expand.hint.redundantCidr', {
         subject: hint.subject ?? '',
@@ -320,8 +330,8 @@ async function renderResult(): Promise<void> {
               const label =
                 term.key === 'v'
                   ? `v=${term.value}`
-                  : term.key === 'all'
-                    ? (term.value as SpfAllQualifier)
+                  : term.key === 'all' || term.key === 'other'
+                    ? term.value
                     : term.value
                       ? `${term.key}:${term.value}`
                       : term.key
@@ -333,7 +343,7 @@ async function renderResult(): Promise<void> {
     </article>`
 
   if (!liveDnsValue) {
-    spfBuilderLiveEl.innerHTML = `<p class="hint">${escapeHtml(t('spfBuilder.result.liveMissing'))}</p>`
+    spfBuilderLiveEl.innerHTML = `<p class="hint">${escapeHtml(t(unreadableDomain ? 'spfBuilder.result.liveUnknown' : 'spfBuilder.result.liveMissing'))}</p>`
   } else {
     const same = spfRecordsEquivalent(liveDnsValue, record.value)
     const liveSyntaxErrors = validateSpfRecordSyntax(liveDnsValue)
@@ -367,8 +377,11 @@ async function renderResult(): Promise<void> {
   }
 }
 
-/** Load live SPF into the form. Always continues afterward (missing/error keeps defaults). */
-async function loadDnsTemplate(): Promise<void> {
+/**
+ * Load live SPF into the form. False when DNS could not be read: a record built from the
+ * defaults would replace one nobody has seen, so the wizard stops once and says so.
+ */
+async function loadDnsTemplate(): Promise<boolean> {
   const domain = normalizeDomain(spfBuilderDomainEl.value)
   spfBuilderDomainEl.value = domain
   spfBuilderDomainStatusEl.textContent = t('spfBuilder.domain.loading', { domain })
@@ -377,8 +390,14 @@ async function loadDnsTemplate(): Promise<void> {
     const result = await window.api.checkDns(domain)
     void refreshDomainHealth(state.fullResult, { force: true })
     spfBuilderDomainEl.value = result.domain
+    const domainChanged = templateDomain !== null && templateDomain !== result.domain
+    templateDomain = result.domain
     const existing =
       result.spf.records.find((r) => /v\s*=\s*spf1/i.test(r)) ?? result.spf.records[0] ?? null
+    if (!existing && result.lookupFailed) {
+      if (domainChanged) fillForm({ ...DEFAULT_SPF_BUILDER_INPUT, domain: result.domain })
+      throw new Error(result.spf.error ?? result.dmarc.error ?? 'DNS')
+    }
     liveDnsValue = existing
     if (existing) {
       fillForm({ domain: result.domain, ...parseSpfRecord(existing) })
@@ -386,20 +405,26 @@ async function loadDnsTemplate(): Promise<void> {
       spfBuilderDomainStatusEl.className = 'builder-status ok'
     } else {
       liveDnsValue = null
+      // Sources loaded for another domain must not end up in this domain's record.
+      if (domainChanged) fillForm({ ...DEFAULT_SPF_BUILDER_INPUT })
       fillForm({ domain: result.domain })
       spfBuilderDomainStatusEl.textContent = t('spfBuilder.domain.missing')
       spfBuilderDomainStatusEl.className = 'builder-status'
     }
+    return true
   } catch (err) {
     liveDnsValue = null
-    spfBuilderDomainStatusEl.textContent = t('spfBuilder.domain.error', {
+    spfBuilderDomainStatusEl.textContent = t('spfBuilder.domain.errorContinue', {
       message: err instanceof Error ? err.message : String(err)
     })
     spfBuilderDomainStatusEl.className = 'builder-status error'
+    return false
   }
 }
 
 function openSpfBuilder(initialDomain?: string): void {
+  templateDomain = null
+  unreadableDomain = null
   fillForm({ ...DEFAULT_SPF_BUILDER_INPUT })
   const domain = suggestInitialWizardDomain(initialDomain)
   if (domain) spfBuilderDomainEl.value = domain
@@ -440,7 +465,11 @@ export function initSpfWizardUi(): void {
         dnsBusy = true
         btnSpfBuilderNext.disabled = true
         try {
-          await loadDnsTemplate()
+          const domain = normalizeDomain(spfBuilderDomainEl.value)
+          const warned = unreadableDomain === domain
+          const loaded = await loadDnsTemplate()
+          unreadableDomain = loaded ? null : domain
+          if (!loaded && !warned) return
         } finally {
           dnsBusy = false
           btnSpfBuilderNext.disabled = false

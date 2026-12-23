@@ -1370,6 +1370,9 @@ export function saveCache(input: {
   const uidValidity = input.uidValidity ?? null
   const uidValidityArchive = input.uidValidityArchive ?? null
   const reports = input.reports.map(normalizeReport)
+  // NaN or Infinity is stored as NULL and fails the NOT NULL column: the whole write would
+  // roll back and the fetch would start over at the same mail every time.
+  const lastFailingTotal = Number.isFinite(input.lastFailingTotal) ? input.lastFailingTotal : 0
   withTransaction(database, () => {
     database
       .prepare(
@@ -1392,7 +1395,7 @@ export function saveCache(input: {
         lastUidArchive,
         uidValidityArchive,
         lastFetchAt,
-        input.lastFailingTotal
+        lastFailingTotal
       )
     upsertAccountReports(database, input.accountKey, reports, forensicReports, tlsRptReports)
     upsertKnownIps(database, input.accountKey, input.knownSourceIps)
@@ -1404,7 +1407,7 @@ export function saveCache(input: {
     lastUidArchive,
     uidValidityArchive,
     lastFetchAt,
-    lastFailingTotal: input.lastFailingTotal,
+    lastFailingTotal,
     knownSourceIps: input.knownSourceIps,
     pendingSourceIps: [],
     knownIpsResetPending: false,
@@ -1484,6 +1487,21 @@ export function isRereadOfferOpen(): boolean {
 
 export function closeRereadOffer(): void {
   openDb().prepare('DELETE FROM schema_meta WHERE key = ?').run(REREAD_OFFER_KEY)
+}
+
+/** Notes a successful fetch that brought no new mail; the watermarks stay as they are. */
+export function touchLastFetch(accountKey: string, fetchedAt = new Date().toISOString()): void {
+  openDb()
+    .prepare('UPDATE cache_meta SET last_fetch_at = ? WHERE account_key = ?')
+    .run(fetchedAt, accountKey)
+}
+
+/** When the account's mailbox was last fetched, or null if it never was. */
+export function lastFetchAtFor(accountKey: string): string | null {
+  const row = openDb()
+    .prepare('SELECT last_fetch_at FROM cache_meta WHERE account_key = ?')
+    .get(accountKey) as { last_fetch_at: string | null } | undefined
+  return row?.last_fetch_at ?? null
 }
 
 /** Those of the given accounts that hold cached aggregate reports. */

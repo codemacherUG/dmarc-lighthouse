@@ -1,3 +1,4 @@
+import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import {
   LEGACY_SAFE_STORAGE_APP_NAME,
@@ -37,17 +38,18 @@ describe('resolveUserDataDir', () => {
       hasSettings: (dir) => dir.endsWith('DMARC Viewer'),
       candidates: ['dmarcviewer', 'DMARC Viewer', 'dmarc-lighthouse']
     })
-    expect(chosen).toBe('/home/u/.config/DMARC Viewer')
+    // Joined like the code does: the separator differs on Windows.
+    expect(chosen).toBe(join('/home/u/.config', 'DMARC Viewer'))
   })
 
   it('falls back to an existing directory without settings', () => {
-    const existing = new Set(['/home/u/.config/dmarc-lighthouse'])
+    const existing = new Set([join('/home/u/.config', 'dmarc-lighthouse')])
     const chosen = resolveUserDataDir({
       appData: '/home/u/.config',
       hasSettings: () => false,
       dirExists: (dir) => existing.has(dir),
       candidates: ['dmarcviewer', 'dmarc-lighthouse']
     })
-    expect(chosen).toBe('/home/u/.config/dmarc-lighthouse')
+    expect(chosen).toBe(join('/home/u/.config', 'dmarc-lighthouse'))
   })
 })

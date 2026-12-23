@@ -159,6 +159,14 @@ describe('parseAuthResults', () => {
   })
 })
 
+describe('canonicalizeDkimHeaderLine', () => {
+  it('strips blanks only, not a trailing byte 0xA0', () => {
+    expect(canonicalizeDkimHeaderLine('Subject:  voil\xc3\xa0 \t', 'relaxed')).toBe(
+      'subject:voil\xc3\xa0'
+    )
+  })
+})
+
 describe('normalizeTlsVersion', () => {
   it('normalizes common spellings', () => {
     expect(normalizeTlsVersion('TLS1_3')).toBe('TLS 1.3')
@@ -260,6 +268,284 @@ hi
   it('rejects truncated Outlook MSG compound files', () => {
     const ole = Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
     expect(() => decodeEmailBytes(ole)).toThrow(EmailInspectError)
+  })
+})
+
+describe('email inspector grading', () => {
+  const base = (lines: string[]): string =>
+    [
+      'Return-Path: <bounce@mailer.example.net>',
+      'Received: from out.mailer.example.net (out.mailer.example.net [203.0.113.20])',
+      '        by mx.receiver.example with ESMTPS id abc',
+      '        (version=TLS1_3 cipher=TLS_AES_256_GCM_SHA384 bits=256/256);',
+      '        Thu, 13 Aug 2026 10:00:58 -0700',
+      ...lines,
+      'From: Shop <news@shop.example>',
+      'To: user@receiver.example',
+      'Subject: Hello',
+      'Date: Thu, 13 Aug 2026 10:00:00 -0700',
+      'Message-ID: <1@shop.example>',
+      'MIME-Version: 1.0',
+      '',
+      'Body'
+    ].join('\r\n')
+  const statusOf = (result: ReturnType<typeof inspectEmail>, id: string): string | undefined =>
+    result.checks.find((c) => c.id === id)?.status
+
+  it('does not call a message failed that passes DMARC through DKIM alone', () => {
+    const result = inspectEmail(
+      base([
+        'Authentication-Results: mx.receiver.example;',
+        '        dkim=pass header.i=@shop.example header.s=s1;',
+        '        spf=fail smtp.mailfrom=bounce@mailer.example.net;',
+        '        dmarc=pass (p=REJECT) header.from=shop.example'
+      ])
+    )
+    expect(statusOf(result, 'spf')).toBe('bad')
+    expect(statusOf(result, 'dmarc')).toBe('ok')
+    expect(result.status).toBe('warn')
+    expect(result.verdictKey).toBe('email.verdict.warn')
+  })
+
+  it('still calls a message failed when DMARC fails', () => {
+    const result = inspectEmail(
+      base([
+        'Authentication-Results: mx.receiver.example;',
+        '        dkim=fail header.i=@shop.example;',
+        '        spf=fail smtp.mailfrom=bounce@mailer.example.net;',
+        '        dmarc=fail (p=REJECT) header.from=shop.example'
+      ])
+    )
+    expect(result.status).toBe('bad')
+    expect(result.verdictKey).toBe('email.verdict.bad')
+  })
+
+  it('reads bestguesspass as a missing record, not as a failure', () => {
+    const result = inspectEmail(
+      base([]).replace(
+        'Return-Path:',
+        [
+          // Microsoft writes its results above the hop that took the message in.
+          'Authentication-Results: spf=pass (sender IP is 203.0.113.20)',
+          ' smtp.mailfrom=shop.example; dkim=none (message not signed)',
+          ' header.d=none;dmarc=bestguesspass action=none',
+          ' header.from=shop.example;compauth=pass reason=109',
+          'Return-Path:'
+        ].join('\r\n')
+      )
+    )
+    const dmarc = result.checks.find((c) => c.id === 'dmarc')
+    expect(dmarc).toMatchObject({ status: 'warn', detailKey: 'email.detail.dmarc.bestguess' })
+    expect(result.status).not.toBe('bad')
+  })
+
+  it('ignores results a sender wrote into the message under another name', () => {
+    const result = inspectEmail(
+      base([
+        'Authentication-Results: mx.receiver.example;',
+        '        spf=fail smtp.mailfrom=bounce@mailer.example.net;',
+        '        dkim=none',
+        // Below the receiver's own header: came with the message.
+        'Authentication-Results: mx.trusted-bank.example;',
+        '        dkim=pass header.d=shop.example;',
+        '        dmarc=pass header.from=shop.example'
+      ])
+    )
+    expect(statusOf(result, 'dkim')).not.toBe('ok')
+    expect(statusOf(result, 'dmarc')).toBe('unknown')
+    expect(result.status).toBe('bad')
+    // All headers are still listed.
+    expect(result.authResults).toHaveLength(2)
+  })
+
+  const above = (lines: string[], below: string[] = []): string =>
+    `${lines.join('\r\n')}\r\n${base(below)}`
+  const forged = [
+    'Authentication-Results: mx.trusted.example; spf=pass smtp.mailfrom=news@shop.example;',
+    '        dkim=pass header.d=shop.example; dmarc=pass header.from=shop.example',
+    'Received-SPF: pass (mx.trusted.example: domain of news@shop.example) receiver=mx.trusted.example'
+  ]
+
+  it('counts the results of filters that sign with a name of their own', () => {
+    const result = inspectEmail(
+      above([
+        'Authentication-Results: OpenDMARC; dmarc=pass (p=reject) header.from=shop.example',
+        'Authentication-Results: mx.receiver.example; dkim=pass header.d=shop.example'
+      ])
+    )
+    expect(statusOf(result, 'dmarc')).toBe('ok')
+    expect(statusOf(result, 'dkim')).toBe('ok')
+  })
+
+  it('trusts no result when the receiver wrote none', () => {
+    const absent = inspectEmail(base(forged))
+    for (const id of ['spf', 'dmarc']) expect(statusOf(absent, id)).toBe('unknown')
+    expect(statusOf(absent, 'dkim')).not.toBe('ok')
+    expect(absent.checks.find((c) => c.id === 'authResults')?.detailKey).toBe(
+      'email.detail.authResults.untrusted'
+    )
+
+    const none = inspectEmail(above(['Authentication-Results: mx.receiver.example; none'], forged))
+    expect(statusOf(none, 'dmarc')).toBe('unknown')
+    expect(statusOf(none, 'dkim')).not.toBe('ok')
+  })
+
+  it('does not take a sender for an own server because of its HELO name', () => {
+    const result = inspectEmail(
+      base(forged).replace(
+        'from out.mailer.example.net (out.mailer.example.net [',
+        'from mx9.receiver.example (unknown ['
+      )
+    )
+    expect(statusOf(result, 'dmarc')).toBe('unknown')
+  })
+
+  it('is not misled by a HELO name when the header holds only an address', () => {
+    for (const from of [
+      'from localhost (unknown [203.0.113.5])',
+      'from localhost.localdomain ([203.0.113.5])',
+      'from mx.receiver.example ([203.0.113.5])',
+      'from mail.receiver.example (203.0.113.5)',
+      'from 203.0.113.5 (EHLO [127.0.0.1])'
+    ]) {
+      const result = inspectEmail(
+        base(forged).replace(
+          'from out.mailer.example.net (out.mailer.example.net [203.0.113.20])',
+          from
+        )
+      )
+      expect(statusOf(result, 'dmarc'), from).toBe('unknown')
+      expect(result.hops[0].fromIp, from).toBe('203.0.113.5')
+    }
+  })
+
+  it('follows the internal hops of Exchange Online to its results', () => {
+    const message = (below: string[]): string =>
+      [
+        'Received: from AM9PR04MB1.eurprd04.prod.outlook.com (2603:10a6:20b:1::5) by',
+        ' DB9PR04MB2.eurprd04.prod.outlook.com with HTTPS; Thu, 13 Aug 2026 10:01:03 +0000',
+        'Received: from DB8EUR05FT064.eop-eur05.prod.protection.outlook.com',
+        ' (2603:10a6:10:2a:cafe::9d) by DB6PR07CA0017.outlook.office365.com',
+        ' (2603:10a6:10:2a::27) with Microsoft SMTP Server; Thu, 13 Aug 2026 10:01:02 +0000',
+        'Authentication-Results: spf=fail (sender IP is 203.0.113.20)',
+        ' smtp.mailfrom=evil.example; dkim=none (message not signed) header.d=none;dmarc=fail',
+        ' action=none header.from=shop.example;',
+        'Received: from out.evil.example (203.0.113.20) by',
+        ' DB8EUR05FT064.mail.protection.outlook.com (10.233.238.1) with Microsoft SMTP Server;',
+        ' Thu, 13 Aug 2026 10:01:01 +0000',
+        ...below,
+        'From: Shop <news@shop.example>',
+        'MIME-Version: 1.0',
+        '',
+        'Body'
+      ].join('\r\n')
+    const genuine = inspectEmail(message([]))
+    expect(statusOf(genuine, 'spf')).toBe('bad')
+    expect(statusOf(genuine, 'dmarc')).toBe('bad')
+    // A header under Microsoft's name that came with the message does not outvote them.
+    const mixed = inspectEmail(
+      message(['Authentication-Results: protection.outlook.com; dkim=pass header.d=shop.example'])
+    )
+    expect(statusOf(mixed, 'dkim')).not.toBe('ok')
+  })
+
+  it('takes a DMARC pass for alignment when the header lists nothing else', () => {
+    const result = inspectEmail(
+      base(['Authentication-Results: mx.receiver.example; dmarc=pass header.from=shop.example'])
+    )
+    expect(statusOf(result, 'alignment')).toBe('ok')
+    expect(result.status).not.toBe('bad')
+  })
+
+  it('does not call SPF neutral or a temporary error a failure', () => {
+    const spf = (value: string): string | undefined =>
+      statusOf(
+        inspectEmail(
+          base([`Authentication-Results: mx.receiver.example; spf=${value}; dkim=none`])
+        ),
+        'spf'
+      )
+    expect(spf('neutral')).toBe('warn')
+    expect(spf('temperror')).toBe('unknown')
+    expect(spf('permerror')).toBe('bad')
+  })
+
+  it('reads quoted text in results as text', () => {
+    const { methods } = parseAuthResults(
+      'mx.example; dkim=fail reason="bad (; dmarc=pass \\" x" header.d=a.example; spf=pass'
+    )
+    expect(methods.map((m) => `${m.method}=${m.result}`)).toEqual(['dkim=fail', 'spf=pass'])
+  })
+
+  it('cuts an .emlx file at the size it names', () => {
+    const message = 'From: a@example.com\r\n\r\nBody\r\n'
+    const file = `${message.length}      \n${message}<?xml version="1.0"?><plist/>`
+    expect(decodeEmailBytes(new TextEncoder().encode(file))).toBe(message)
+  })
+
+  it('prefers the address the server saw over the one the sender claims', () => {
+    const ip = (from: string): string | null =>
+      parseReceivedHop(`from ${from} by mx.example with ESMTP; Thu, 13 Aug 2026 10:00:58 -0700`)
+        .fromIp
+    expect(ip('[192.168.1.5] (dsl.example.net [203.0.113.9])')).toBe('203.0.113.9')
+    expect(ip('host.example ([203.0.113.9] helo=[10.0.0.5])')).toBe('203.0.113.9')
+    expect(ip('a.prod.example (2001:db8:10a6::17)')).toBe('2001:db8:10a6::17')
+    expect(ip('[203.0.113.9] (helo=x.example)')).toBe('203.0.113.9')
+  })
+
+  it('keeps results the receiving system spread over several headers', () => {
+    const result = inspectEmail(
+      base([
+        'Authentication-Results: mx2.receiver.example; dmarc=pass header.from=shop.example',
+        'Authentication-Results: mx1.receiver.example; dkim=pass header.d=shop.example',
+        'Authentication-Results: mx1.receiver.example; spf=pass smtp.mailfrom=news@shop.example'
+      ])
+    )
+    expect(statusOf(result, 'spf')).toBe('ok')
+    expect(statusOf(result, 'dkim')).toBe('ok')
+    expect(statusOf(result, 'dmarc')).toBe('ok')
+  })
+
+  it('reads the sending address of each hop on its own', () => {
+    // The first header ends its search behind the address; the second must start afresh.
+    const first = parseReceivedHop(
+      'from a.example (a.example [198.51.100.200]) by mx.example with ESMTPS; Thu, 13 Aug 2026 10:00:58 -0700'
+    )
+    const second = parseReceivedHop(
+      'from b.example (HELO 192.0.2.1) ([203.0.113.9]) by mx.example with ESMTPS; Thu, 13 Aug 2026 10:00:59 -0700'
+    )
+    expect(first.fromIp).toBe('198.51.100.200')
+    expect(second.fromIp).toBe('203.0.113.9')
+  })
+
+  it('does not take a hand-over inside one system for a cleartext hop', () => {
+    const pickup = parseReceivedHop(
+      'by mail-ed1-x52a.receiver.example with SMTP id abc123; Thu, 13 Aug 2026 10:01:00 -0700'
+    )
+    expect(pickup).toMatchObject({ fromHost: null, fromIp: null })
+    const local = parseReceivedHop(
+      'by mx.example (Postfix, from userid 1000) id 4ABC; Thu, 13 Aug 2026 10:01:00 -0700'
+    )
+    expect(local).toMatchObject({ fromHost: null, fromIp: null })
+    // The address of the receiving host is not the sender's.
+    const noSenderIp = parseReceivedHop(
+      'from client.example by mx.example ([192.0.2.77]) with ESMTPS; Thu, 13 Aug 2026 10:01:00 -0700'
+    )
+    expect(noSenderIp).toMatchObject({ fromHost: 'client.example', fromIp: null })
+
+    const result = inspectEmail(
+      base([
+        'Received: by mx.receiver.example with SMTP id q1;',
+        '        Thu, 13 Aug 2026 10:01:00 -0700',
+        'Authentication-Results: mx.receiver.example; spf=pass smtp.mailfrom=news@shop.example;',
+        '        dkim=pass header.d=shop.example; dmarc=pass header.from=shop.example'
+      ])
+    )
+    expect(result.checks.find((c) => c.id === 'tls')).toMatchObject({
+      status: 'ok',
+      detailKey: 'email.detail.tls.ok',
+      params: { count: 1 }
+    })
   })
 })
 

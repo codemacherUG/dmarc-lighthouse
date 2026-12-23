@@ -1,3 +1,4 @@
+import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import { resolveAppImagePath } from '../src/main/relaunch'
 
@@ -17,8 +18,9 @@ describe('resolveAppImagePath', () => {
   it('finds the newest sibling AppImage after a versioned rename', () => {
     const dir = '/home/u/Apps'
     const oldPath = `${dir}/dmarc-lighthouse-1.0.11-linux.AppImage`
-    const newer = `${dir}/dmarc-lighthouse-1.0.12-linux.AppImage`
-    const olderOther = `${dir}/dmarc-lighthouse-1.0.10-linux.AppImage`
+    // Siblings are joined like the code does: the separator differs on Windows.
+    const newer = join(dir, 'dmarc-lighthouse-1.0.12-linux.AppImage')
+    const olderOther = join(dir, 'dmarc-lighthouse-1.0.10-linux.AppImage')
     const path = resolveAppImagePath(
       { APPIMAGE: oldPath },
       {

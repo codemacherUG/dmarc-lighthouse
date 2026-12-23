@@ -41,11 +41,31 @@ export function parseMtaStsPolicy(text: string): MtaStsPolicy {
       policy.mode = mode === 'enforce' || mode === 'testing' || mode === 'none' ? mode : null
     } else if (key === 'mx') policy.mx.push(value.toLowerCase().replace(/\.$/, ''))
     else if (key === 'max_age') {
-      const n = Number(value)
-      policy.maxAgeSeconds = Number.isFinite(n) ? Math.round(n) : null
+      // A plain non-negative integer (RFC 8461 §3.2); `1e6` or `7 days` is not one.
+      policy.maxAgeSeconds = /^\d{1,12}$/.test(value) ? Number(value) : null
     }
   }
   return policy
+}
+
+/** RFC 8461 §3.2: the longest lifetime a policy may ask for, one year. */
+export const MAX_MAX_AGE_SECONDS = 31_557_600
+
+/**
+ * What makes a fetched policy unusable, or null for a valid one. A sender that finds no
+ * valid policy carries on as if the domain had none - so an error page answered with
+ * status 200, or a file that lacks one of the required fields, protects nothing even when
+ * a line of it happens to read like a mode.
+ */
+export function mtaStsPolicyProblem(
+  policy: MtaStsPolicy
+): 'version' | 'mode' | 'maxAge' | 'mx' | null {
+  if (policy.version !== 'STSv1') return 'version'
+  if (!policy.mode) return 'mode'
+  const maxAge = policy.maxAgeSeconds
+  if (maxAge == null || maxAge > MAX_MAX_AGE_SECONDS) return 'maxAge'
+  if (policy.mode !== 'none' && policy.mx.length === 0) return 'mx'
+  return null
 }
 
 /** MTA-STS pattern match: a leading `*.` stands for exactly one label. */

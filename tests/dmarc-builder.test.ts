@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildDmarcRecord,
+  DEFAULT_BUILDER_INPUT,
   defaultDmarcMailbox,
+  isDmarcRecord,
   isValidDomain,
+  normalizePct,
   parseDmarcRecord,
   validateBuilderStep
 } from '../src/shared/dmarc-builder'
@@ -66,6 +69,30 @@ describe('dmarc-builder', () => {
     expect(parsed.aspf).toBe('s')
   })
 
+  it('keeps pct=0 of a record it reads instead of starting to enforce', () => {
+    const record = 'v=DMARC1; p=quarantine; pct=0; rua=mailto:a@example.com; fo=1'
+    const parsed = parseDmarcRecord(record)
+    expect(parsed.pct).toBe(0)
+    const built = buildDmarcRecord({ ...DEFAULT_BUILDER_INPUT, domain: 'example.com', ...parsed })
+    expect(built.value).toContain('pct=0')
+    expect(built.value).toContain('fo=1')
+    expect(built.warnings).toEqual(['builder.warning.pctDeprecated'])
+    expect(
+      validateBuilderStep('policy', { ...DEFAULT_BUILDER_INPUT, domain: 'example.com', ...parsed })
+    ).toBeNull()
+  })
+
+  it('reads an empty or unreadable pct as the default', () => {
+    expect(normalizePct('')).toBe(100)
+    expect(normalizePct('  ')).toBe(100)
+    expect(normalizePct('abc')).toBe(100)
+    expect(normalizePct(undefined)).toBe(100)
+    expect(normalizePct('0')).toBe(0)
+    expect(normalizePct(250)).toBe(100)
+    expect(normalizePct(-5)).toBe(0)
+    expect(parseDmarcRecord('v=DMARC1; p=reject; pct=').pct).toBe(100)
+  })
+
   it('emits t=y for a testing rollout and warns about legacy pct', () => {
     const tested = buildDmarcRecord({
       domain: 'example.com',
@@ -127,6 +154,28 @@ describe('dmarc-builder', () => {
     expect(parsed.nonexistentSubdomainPolicy).toBe('quarantine')
     expect(parsed.testing).toBe(true)
     expect(parsed.psd).toBe(true)
+  })
+
+  it('reads keyword values in any case', () => {
+    expect(
+      parseDmarcRecord('v=DMARC1; p=REJECT; sp=Quarantine; adkim=S; aspf=S; t=Y; fo=D:S')
+    ).toMatchObject({
+      policy: 'reject',
+      subdomainPolicy: 'quarantine',
+      adkim: 's',
+      aspf: 's',
+      testing: true,
+      fo: ['d', 's']
+    })
+  })
+
+  it('tells a DMARC record from other TXT values at the name', () => {
+    expect(isDmarcRecord('v=DMARC1; p=none')).toBe(true)
+    expect(isDmarcRecord(' V = dmarc1 ;p=none')).toBe(true)
+    expect(isDmarcRecord('v=DMARC1')).toBe(true)
+    expect(isDmarcRecord('v=spf1 -all')).toBe(false)
+    expect(isDmarcRecord('p=reject; v=DMARC1')).toBe(false)
+    expect(isDmarcRecord('v=DMARC10; p=none')).toBe(false)
   })
 
   it('validates wizard steps', () => {

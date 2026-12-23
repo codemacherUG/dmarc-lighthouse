@@ -60,6 +60,8 @@ import { lookupRdap } from './rdap'
 import {
   allAccountsCacheKeys,
   importTargetAccount,
+  isFetchInFlight,
+  pruneByRetention,
   runMonthlyReport,
   runSavedFetch,
   scheduleAutoFetch,
@@ -134,9 +136,7 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
 
   ipcMain.handle('settings:saveGlobal', (_event, input: GlobalSettings) => {
     const saved = saveGlobalSettings(input)
-    if (saved.global.reportRetentionDays > 0) {
-      pruneExpiredReports(saved.global.reportRetentionDays)
-    }
+    pruneByRetention()
     clearIpInfoMemoryCache()
     applyOpenAtLogin(saved.global)
     applyNativeTheme(saved.global.theme)
@@ -331,6 +331,9 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
   })
 
   ipcMain.handle('cache:clear', (_event, accountId?: string | null) => {
+    // A running fetch writes its reports and UID marks when it ends. Cleared in between,
+    // the cache would keep those marks and never read the older mails again.
+    if (isFetchInFlight()) return { ok: false, message: t('main.cacheClearBusy') }
     const settingsPub = loadSettings()
     const id = accountId ?? settingsPub.activeAccountId
     if (isAllAccountsId(id)) {
@@ -435,8 +438,11 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
 
   ipcMain.handle('dns:check', async (_event, domain: string, selectors?: string[]) => {
     const result = await checkDomainDns(stringArg(domain), stringListArg(selectors))
-    recordDnsHistory(result)
-    upsertDnsHealthCache(result.domain, result)
+    // A check that could not reach the resolver says nothing about the records.
+    if (!result.lookupFailed) {
+      recordDnsHistory(result)
+      upsertDnsHealthCache(result.domain, result)
+    }
     return result
   })
 
@@ -450,7 +456,8 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
 
   ipcMain.handle('dns:transport', async (_event, domain: string) => {
     const result = await checkTransportSecurity(stringArg(domain))
-    recordTransportHistory(result)
+    // A check the resolver did not answer says nothing about what is published.
+    if (!result.lookupFailed) recordTransportHistory(result)
     return result
   })
 

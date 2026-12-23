@@ -40,6 +40,7 @@
     "@koduhai/dmarc-parser": "^0.2.1",
     "chart.js": "^4.5.1",
     "electron-updater": "^6.8.9",
+    "fflate": "^0.8.4",
     "imapflow": "^1.6.5",
     "leaflet": "^1.9.4",
     "mailparser": "^3.9.32",
@@ -79,6 +80,7 @@
         "minimatch": "^5.1.9"
       }
     },
+    "semver@~7.7.3": "^7.8.6",
     "eslint": {
       "minimatch": "^11.0.8"
     },

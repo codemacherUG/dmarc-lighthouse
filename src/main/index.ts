@@ -4,10 +4,10 @@ import { tmpdir } from 'os'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { createAppIcon, createTrayIcon } from './icon'
-import { pruneExpiredReports } from './cache'
 import { registerIpc } from './ipc'
 import {
   configureScheduler,
+  pruneByRetention,
   runAutoFetchAll,
   scheduleAutoFetch,
   scheduleDnsAutoCheck,
@@ -375,7 +375,7 @@ app.whenReady().then(() => {
   const settings = loadSettings()
   if (!capture && settings.global.reportRetentionDays > 0) {
     try {
-      pruneExpiredReports(settings.global.reportRetentionDays)
+      pruneByRetention()
     } catch {
       // Optional startup retention cleanup.
     }

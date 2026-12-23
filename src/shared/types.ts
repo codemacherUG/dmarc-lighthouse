@@ -452,6 +452,8 @@ export interface DashboardData {
   volumeByDay: VolumePoint[]
   /** Unhealthy outcomes (delivered auth-fails) grouped by source IP. */
   problemSources: ProblemSourceRow[]
+  /** Number of reporting organizations; `byOrg` only lists the largest ones. */
+  orgCount?: number
 }
 
 /** Outcome of a local file import. */
@@ -497,6 +499,8 @@ export interface AnalyzeResult {
   newForensicReports?: number
   /** Newly parsed TLS-RPT reports in this fetch. */
   newTlsRptReports?: number
+  /** DMARC-failing messages in the reports this fetch added to the cache. */
+  newFailing?: number
   /** Source IPs that were not seen in any earlier fetch of this account. */
   newSourceIps?: string[]
   /** New source IPs grouped by recognized provider + From domain, with inventory status. */
@@ -598,6 +602,8 @@ export interface DkimSelectorCheck {
   record: string | null
   /** True when the record explicitly revokes the key via an empty `p=` tag (RFC 6376 §3.6.1). */
   revoked?: boolean
+  /** True when a record exists but its `p=` is no usable key, e.g. cut off (then `found: false`). */
+  invalidKey?: boolean
   /** Key type from `k=` (defaults to `rsa` per RFC 6376; `ed25519` per RFC 8463). */
   keyType?: string | null
   /** Public key strength in bits (e.g. 1024, 2048 for RSA; 256 for Ed25519), when `p=` is parseable. */
@@ -665,6 +671,8 @@ export interface DnsCheckResult {
      * organizational domain; absent on older cached results.
      */
     reportAuth?: DmarcReportAuthCheck[]
+    /** More than one DMARC record at the name: receivers then apply none (RFC 7489 §6.6.3). */
+    multipleRecords?: boolean
     error?: string
   }
   spf: {
@@ -693,6 +701,11 @@ export interface DnsCheckResult {
   /** DNSSEC status (optional on older cached results). */
   dnssec?: DnssecCheckResult
   resolver?: DnsResolverInfo
+  /**
+   * A resolver error (timeout, no network) kept at least one record from being read.
+   * Records reported as missing may well exist, so nothing follows from them.
+   */
+  lookupFailed?: boolean
   checkedAt: string
 }
 
@@ -806,6 +819,8 @@ export interface MtaStsCheck {
   policy: MtaStsPolicy | null
   error?: string
   policyError?: string
+  /** The policy host did not answer (as opposed to: there is no policy, or an invalid one). */
+  policyUnreachable?: boolean
 }
 
 export interface DaneMxCheck {
@@ -841,6 +856,8 @@ export interface TransportSecurityResult {
   status: TransportSecurityStatus
   reasons: TransportReason[]
   checkedAt: string
+  /** A resolver error (not "no such record") kept a record from being read. */
+  lookupFailed?: boolean
 }
 
 /** Certificate an MX host presented after STARTTLS. */

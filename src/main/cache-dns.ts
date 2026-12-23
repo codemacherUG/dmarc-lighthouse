@@ -97,6 +97,10 @@ function dkimRecordsBySelector(result: DnsCheckResult): Map<string, string> {
   return out
 }
 
+function answeredSelectors(result: DnsCheckResult): Set<string> {
+  return new Set(result.dkim.selectors.filter((item) => !item.error).map((item) => item.selector))
+}
+
 function pushDrift(
   events: PendingDrift[],
   input: Omit<PendingDrift, 'checkedAt'>,
@@ -161,9 +165,13 @@ function detectDnsDrifts(before: DnsCheckResult, after: DnsCheckResult): Pending
   const afterDkim = dkimRecordsBySelector(after)
   // A selector the new check did not query (disabled, or a check without selectors) says
   // nothing about its key: only report a removal when the selector was looked up again.
-  const queriedAfter = new Set(after.dkim.selectors.map((item) => item.selector))
+  // The same holds for a lookup that failed, in the new check or in the one before.
+  const queriedAfter = answeredSelectors(after)
+  const failedBefore = new Set(
+    before.dkim.selectors.filter((item) => item.error).map((item) => item.selector)
+  )
   const selectors = [...new Set([...beforeDkim.keys(), ...afterDkim.keys()])]
-    .filter((selector) => queriedAfter.has(selector))
+    .filter((selector) => queriedAfter.has(selector) && !failedBefore.has(selector))
     .sort()
   for (const selector of selectors) {
     const oldRecord = beforeDkim.get(selector) ?? null
@@ -193,9 +201,11 @@ function detectDnsDrifts(before: DnsCheckResult, after: DnsCheckResult): Pending
     )
   }
 
+  // A BIMI lookup that failed is no answer either.
+  const bimiKnown = !before.bimi?.error && !after.bimi?.error
   const beforeBimi = before.bimi ? lines(sortedStrings(before.bimi.records)) : null
   const afterBimi = after.bimi ? lines(sortedStrings(after.bimi.records)) : null
-  if (beforeBimi !== afterBimi) {
+  if (bimiKnown && beforeBimi !== afterBimi) {
     pushDrift(
       events,
       {
@@ -234,15 +244,17 @@ function detectTransportDrifts(
     )
   }
 
+  // While the policy host does not answer, only the TXT record can be compared.
+  const policyKnown = !before.mtaSts.policyUnreachable && !after.mtaSts.policyUnreachable
   const beforeMta = stableJson(canonicalHistoryResult('transport', before))
   const afterMta = stableJson(canonicalHistoryResult('transport', after))
   const beforePolicy = stableJson({
     records: sortedStrings(before.mtaSts.records),
-    policy: before.mtaSts.policy
+    policy: policyKnown ? before.mtaSts.policy : null
   })
   const afterPolicy = stableJson({
     records: sortedStrings(after.mtaSts.records),
-    policy: after.mtaSts.policy
+    policy: policyKnown ? after.mtaSts.policy : null
   })
   if (beforeMta !== afterMta && beforePolicy !== afterPolicy) {
     pushDrift(
@@ -266,6 +278,73 @@ function parseHistoryResult(json: string): HistoryResult | null {
   } catch {
     return null
   }
+}
+
+/** How far back a baseline is looked for; daily checks make this more than a year. */
+const MAX_BASELINE_SNAPSHOTS = 400
+
+/**
+ * What the new check is compared with: the latest snapshot, completed from older ones where
+ * it holds no answer - a selector it did not query or could not read, a BIMI record or an
+ * MTA-STS policy that was unreachable. Otherwise one gap between two checks would hide a
+ * change for good, or announce every known key as new.
+ */
+function historyBaseline(
+  kind: DnsHistorySnapshotKind,
+  snapshots: Iterable<HistoryResult>,
+  after: HistoryResult
+): HistoryResult | null {
+  const iterator = snapshots[Symbol.iterator]()
+  const latest = iterator.next()
+  if (latest.done) return null
+  const older = { [Symbol.iterator]: () => iterator }
+
+  if (kind === 'transport') {
+    const base = latest.value as TransportSecurityResult
+    if (!base.mtaSts.policyUnreachable) return base
+    for (const result of older) {
+      const { mtaSts } = result as TransportSecurityResult
+      if (mtaSts.policyUnreachable) continue
+      return {
+        ...base,
+        mtaSts: { ...base.mtaSts, policy: mtaSts.policy, policyUnreachable: false }
+      }
+    }
+    return base
+  }
+
+  const base = latest.value as DnsCheckResult
+  const known = new Map(
+    base.dkim.selectors.filter((item) => !item.error).map((item) => [item.selector, item])
+  )
+  const missing = new Set(
+    [...answeredSelectors(after as DnsCheckResult)].filter((selector) => !known.has(selector))
+  )
+  let bimi = base.bimi
+  let failedOnly = base.dkim.selectors.filter((item) => item.error)
+  let sawSelectors = known.size > 0
+  if (missing.size > 0 || bimi?.error) {
+    for (const result of older) {
+      const dns = result as DnsCheckResult
+      if (bimi?.error && dns.bimi && !dns.bimi.error) bimi = dns.bimi
+      for (const item of dns.dkim.selectors) {
+        if (item.error) {
+          if (missing.has(item.selector)) failedOnly.push(item)
+          continue
+        }
+        sawSelectors = true
+        if (!missing.delete(item.selector)) continue
+        known.set(item.selector, item)
+      }
+      if (missing.size === 0 && !bimi?.error) break
+    }
+  }
+  failedOnly = failedOnly.filter((item) => !known.has(item.selector))
+  // No check has read any selector so far: this one is where the DKIM history begins.
+  const first = sawSelectors
+    ? []
+    : (after as DnsCheckResult).dkim.selectors.filter((item) => missing.has(item.selector))
+  return { ...base, bimi, dkim: { selectors: [...known.values(), ...failedOnly, ...first] } }
 }
 
 function detectDrifts(
@@ -307,18 +386,26 @@ export function recordHistorySnapshotInDb(
   const checkedAt = result.checkedAt || new Date().toISOString()
   const resultJson = JSON.stringify(result)
   const fingerprint = snapshotFingerprint(kind, result)
-  const previous = database
+  const rows = database
     .prepare(
-      `SELECT result_json, fingerprint
+      `SELECT result_json
        FROM dns_history_snapshots
        WHERE domain = ? AND kind = ?
        ORDER BY checked_at DESC, id DESC
-       LIMIT 1`
+       LIMIT ${MAX_BASELINE_SNAPSHOTS}`
     )
-    .get(domain, kind) as { result_json: string; fingerprint: string } | undefined
-  const previousResult = previous ? parseHistoryResult(previous.result_json) : null
-  const pending =
-    previous?.fingerprint === fingerprint ? [] : detectDrifts(kind, previousResult, result)
+    .iterate(domain, kind) as IterableIterator<{ result_json: string }>
+  // Read lazily: as a rule the latest snapshot is all that is needed.
+  function* snapshots(): Generator<HistoryResult> {
+    for (const row of rows) {
+      const parsed = parseHistoryResult(row.result_json)
+      if (parsed) yield parsed
+    }
+  }
+  const source = snapshots()
+  const baseline = historyBaseline(kind, source, result)
+  source.return(undefined)
+  const pending = detectDrifts(kind, baseline, result)
   const events: DnsDriftEvent[] = []
 
   withTransaction(database, () => {

@@ -365,7 +365,7 @@ function bindDiagnoseButtons(root: ParentNode): void {
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation()
       const ips = (btn.dataset.diagnose ?? '').split(',').filter(Boolean)
-      openDiagnosis(ips)
+      openDiagnosis(ips, btn.dataset.diagnoseFrom)
     })
   }
 }
@@ -390,15 +390,34 @@ function renderAfterSpfMarksUpdate(): void {
   }
 }
 
+/** Domains whose SPF is expanded per refresh; more only costs lookups nobody waits for. */
+const MAX_SPF_MARK_DOMAINS = 60
+/** SPF expansions running at the same time. */
+const SPF_MARK_CONCURRENCY = 6
+
+/**
+ * Domains to expand, the ones with the most failing mail first. Their problem sources are
+ * the rows that depend on the marks: without the expansion an authorised server of the
+ * domain shows up as unauthenticated.
+ */
+function spfMarkDomains(): string[] {
+  const filterDomain = filterDomainEl.value.trim().toLowerCase()
+  if (filterDomain) return [filterDomain]
+  const failing = new Map<string, number>()
+  for (const report of state.fullResult?.reports ?? []) {
+    const domain = report.domain.trim().toLowerCase()
+    if (domain) failing.set(domain, (failing.get(domain) ?? 0) + report.failing)
+  }
+  return [...failing.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([domain]) => domain)
+    .slice(0, MAX_SPF_MARK_DOMAINS)
+}
+
 /** Expand SPF for report domains and cache prefixes for IP badges. */
 async function refreshSpfMarks(): Promise<void> {
   if (typeof window.api.expandSpf !== 'function') return
-  const domains = state.fullResult?.aggregate.domains ?? []
-  const filterDomain = filterDomainEl.value.trim()
-  const targets = (filterDomain ? [filterDomain] : domains)
-    .map((d) => d.trim().toLowerCase())
-    .filter(Boolean)
-    .slice(0, 8)
+  const targets = spfMarkDomains()
   const token = ++state.spfExpandToken
   // Invalidate immediately — never keep the previous account/domain's CIDRs while loading.
   state.spfPrefixes = []
@@ -409,8 +428,10 @@ async function refreshSpfMarks(): Promise<void> {
   }
   const cidrs = new Set<string>()
   const prefixesByDomain = new Map<string, CloudPrefix[]>()
-  await Promise.all(
-    targets.map(async (domain) => {
+  const queue = [...targets]
+  const worker = async (): Promise<void> => {
+    for (let domain = queue.shift(); domain; domain = queue.shift()) {
+      if (token !== state.spfExpandToken) return
       try {
         const result = await window.api.expandSpf(domain)
         for (const c of result.cidrs) cidrs.add(c)
@@ -418,8 +439,9 @@ async function refreshSpfMarks(): Promise<void> {
       } catch {
         // ignore per-domain SPF expand failures
       }
-    })
-  )
+    }
+  }
+  await Promise.all(Array.from({ length: SPF_MARK_CONCURRENCY }, worker))
   if (token !== state.spfExpandToken) return
   state.spfPrefixes = parseAuthorizedSenderPrefixes([...cidrs])
   state.spfPrefixesByDomain = prefixesByDomain
@@ -710,7 +732,7 @@ function categoryBadgeHtml(category: DisplayCategory): string {
 
 function problemCategoryHtml(row: ProblemSourceRow): string {
   const ips = [row.sourceIp, ...(row.extraIps ?? [])]
-  const diagnoseBtn = `<button type="button" class="diagnose-btn" data-diagnose="${escapeHtml(ips.join(','))}" title="${escapeHtml(t('problems.diagnoseHint'))}" aria-label="${escapeHtml(t('problems.diagnoseHint'))}">?</button>`
+  const diagnoseBtn = `<button type="button" class="diagnose-btn" data-diagnose="${escapeHtml(ips.join(','))}" data-diagnose-from="${escapeHtml(row.headerFrom ?? '')}" title="${escapeHtml(t('problems.diagnoseHint'))}" aria-label="${escapeHtml(t('problems.diagnoseHint'))}">?</button>`
   return `${categoryBadgeHtml(problemCategory(row))}${diagnoseBtn}`
 }
 

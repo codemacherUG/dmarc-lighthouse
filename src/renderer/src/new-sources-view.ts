@@ -75,7 +75,7 @@ function openSendingServiceFormFor(
       const selected = new Set(ips)
       const remainingIps = group.ips.filter((ip) => !selected.has(ip))
       if (savedService.status === 'known') {
-        await window.api.acknowledgePendingSources(ips)
+        await acknowledgeSources(ips)
         group.ips = remainingIps
       } else if (remainingIps.length === 0) {
         group.provider = savedService.provider
@@ -96,6 +96,27 @@ function openSendingServiceFormFor(
       renderNewSendingSourcesBanner(state.fullResult)
     }
   })
+}
+
+/**
+ * Remove acknowledged IPs from the loaded result. The banner renders copies of the pending
+ * groups, so clearing a rendered group alone leaves the result untouched and the next full
+ * render brings every acknowledged group back.
+ */
+function forgetPendingIps(ips: readonly string[]): void {
+  const result = state.fullResult
+  if (!result?.newSendingSources || ips.length === 0) return
+  const gone = new Set(ips)
+  for (const group of result.newSendingSources) {
+    group.ips = group.ips.filter((ip) => !gone.has(ip))
+  }
+  result.newSendingSources = result.newSendingSources.filter((group) => group.ips.length > 0)
+}
+
+/** Acknowledge pending IPs in the cache and in the loaded result. */
+async function acknowledgeSources(ips: readonly string[]): Promise<void> {
+  await window.api.acknowledgePendingSources([...ips])
+  forgetPendingIps(ips)
 }
 
 function removeNewSourceItem(row: HTMLDivElement): void {
@@ -413,7 +434,7 @@ function renderNewSourceItem(group: NewSendingSourceGroup, reports: ReportRow[])
           return
         }
         try {
-          await window.api.acknowledgePendingSources([ip])
+          await acknowledgeSources([ip])
           group.ips = group.ips.filter((candidate) => candidate !== ip)
           ipRow.remove()
           syncSelection()
@@ -432,8 +453,7 @@ function renderNewSourceItem(group: NewSendingSourceGroup, reports: ReportRow[])
     rejectBtn.textContent = t('newSources.noService')
     rejectBtn.addEventListener('click', () => {
       rejectBtn.disabled = true
-      void window.api
-        .acknowledgePendingSources([ip])
+      void acknowledgeSources([ip])
         .then(() => {
           group.ips = group.ips.filter((candidate) => candidate !== ip)
           ipRow.remove()
@@ -520,7 +540,7 @@ function renderNewSourceItem(group: NewSendingSourceGroup, reports: ReportRow[])
         return
       }
       try {
-        await window.api.acknowledgePendingSources(ips)
+        await acknowledgeSources(ips)
         group.ips = []
         removeNewSourceItem(row)
       } catch (err) {
@@ -540,8 +560,7 @@ function renderNewSourceItem(group: NewSendingSourceGroup, reports: ReportRow[])
   deleteBtn.setAttribute('aria-label', t('newSources.deleteGroup'))
   deleteBtn.addEventListener('click', () => {
     deleteBtn.disabled = true
-    void window.api
-      .acknowledgePendingSources(group.ips)
+    void acknowledgeSources(group.ips)
       .then(() => {
         group.ips = []
         removeNewSourceItem(row)
@@ -626,7 +645,7 @@ async function saveSendingSourceStatus(
     })
     group.status = status
     if (status === 'known') {
-      await window.api.acknowledgePendingSources(group.ips)
+      await acknowledgeSources(group.ips)
       setStatus(t('newSources.marked'), 'ok')
       group.ips = []
       removeNewSourceItem(row)

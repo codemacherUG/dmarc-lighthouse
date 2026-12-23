@@ -17,6 +17,7 @@ const cache = vi.hoisted(() => ({
   getDnsHealthCache: vi.fn(),
   getDomainDkimSelectors: vi.fn(),
   getLatestDnsHistoryCheckAt: vi.fn(),
+  lastFetchAtFor: vi.fn(),
   loadCachedReports: vi.fn(),
   pruneExpiredReports: vi.fn(),
   recordDnsHistory: vi.fn(),
@@ -25,25 +26,29 @@ const cache = vi.hoisted(() => ({
 }))
 const imap = vi.hoisted(() => ({
   fetchAndAnalyze: vi.fn(),
-  loadCombinedCachedAnalyzeResult: vi.fn(),
-  previousFailingTotal: vi.fn()
+  loadCombinedCachedAnalyzeResult: vi.fn()
 }))
 const checkDomainDns = vi.hoisted(() => vi.fn())
 const checkTransportSecurity = vi.hoisted(() => vi.fn())
 const setMonthlyReportRun = vi.hoisted(() => vi.fn())
+const pdf = vi.hoisted(() => ({
+  slices: [] as Array<Record<string, unknown>>,
+  build: vi.fn(),
+  write: vi.fn()
+}))
 
 vi.mock('../src/main/cache', () => cache)
 vi.mock('../src/main/imap', () => imap)
 vi.mock('../src/main/dnscheck', () => ({ checkDomainDns }))
 vi.mock('../src/main/transport', () => ({ checkTransportSecurity }))
 vi.mock('../src/main/pdf-report', () => ({
-  buildPdfReport: vi.fn(),
+  buildPdfReport: pdf.build,
   defaultReportDir: () => '/reports',
   domainHealthFromReports: vi.fn(),
-  forensicInPeriod: vi.fn(),
-  groupReportsByDomain: () => [],
-  reportsInPeriod: vi.fn(),
-  writeReportFile: vi.fn()
+  forensicInPeriod: () => [],
+  groupReportsByDomain: () => pdf.slices,
+  reportsInPeriod: (rows: unknown[]) => rows,
+  writeReportFile: pdf.write
 }))
 vi.mock('../src/main/settings', async () => {
   const actual =
@@ -130,10 +135,12 @@ beforeEach(async () => {
   checkDomainDns.mockReset()
   checkTransportSecurity.mockReset()
   setMonthlyReportRun.mockReset()
+  pdf.slices = []
+  pdf.build.mockReset()
+  pdf.write.mockReset().mockImplementation((_dir: string, name: string) => name)
   notify.mockReset()
   markTray.mockReset()
   sent.length = 0
-  imap.previousFailingTotal.mockReturnValue(0)
   imap.fetchAndAnalyze.mockResolvedValue(result())
   cache.getCachedReportDomains.mockReturnValue([])
   cache.getDomainDkimSelectors.mockReturnValue([])
@@ -224,6 +231,8 @@ describe('runSavedFetch', () => {
 
     await scheduler.runSavedFetch()
 
+    // The fetch has to know the retention: reports past it are no news.
+    expect(imap.fetchAndAnalyze.mock.calls[0][2]).toEqual({ retentionDays: 90 })
     expect(cache.pruneExpiredReports).toHaveBeenCalledWith(90)
     expect(markTray).toHaveBeenCalledTimes(1)
     expect(sent.map(([ch]) => ch)).toEqual(['imap:result'])
@@ -231,20 +240,34 @@ describe('runSavedFetch', () => {
 })
 
 describe('alerts after a fetch', () => {
-  it('reports additional failures', async () => {
+  it('reports the failures of the reports a fetch added', async () => {
     settings.current.global = globals({ notifyOnFail: true })
-    imap.previousFailingTotal.mockReturnValue(10)
-    imap.fetchAndAnalyze.mockResolvedValue(result({ aggregate: { failing: 15 } } as never))
+    imap.fetchAndAnalyze.mockResolvedValue(
+      result({ aggregate: { failing: 15 }, newFailing: 5 } as never)
+    )
 
     await scheduler.runSavedFetch()
 
     expect(notify).toHaveBeenCalledWith('New failures: +5 messages (total 15 fail).')
   })
 
-  it('stays quiet when failures did not grow', async () => {
+  it('reports new failures although the total fell because old reports expired', async () => {
+    settings.current.global = globals({ notifyOnFail: true, reportRetentionDays: 30 })
+    // 40 failures left the retention window, 5 new ones arrived: the total went down.
+    imap.fetchAndAnalyze.mockResolvedValue(
+      result({ aggregate: { failing: 15 }, newFailing: 5 } as never)
+    )
+
+    await scheduler.runSavedFetch()
+
+    expect(notify).toHaveBeenCalledWith('New failures: +5 messages (total 15 fail).')
+  })
+
+  it('stays quiet when the fetch brought no new failures', async () => {
     settings.current.global = globals({ notifyOnFail: true })
-    imap.previousFailingTotal.mockReturnValue(15)
-    imap.fetchAndAnalyze.mockResolvedValue(result({ aggregate: { failing: 15 } } as never))
+    imap.fetchAndAnalyze.mockResolvedValue(
+      result({ aggregate: { failing: 15 }, newFailing: 0 } as never)
+    )
 
     await scheduler.runSavedFetch()
 
@@ -254,7 +277,9 @@ describe('alerts after a fetch', () => {
   it('names the account when several are configured', async () => {
     settings.current.accounts = [account('a', { label: 'Work' }), account('b')]
     settings.current.global = globals({ notifyOnFail: true })
-    imap.fetchAndAnalyze.mockResolvedValue(result({ aggregate: { failing: 1 } } as never))
+    imap.fetchAndAnalyze.mockResolvedValue(
+      result({ aggregate: { failing: 1 }, newFailing: 1 } as never)
+    )
 
     await scheduler.runSavedFetch()
 
@@ -436,6 +461,23 @@ describe('scheduleDnsAutoCheck', () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
+  it('stores nothing when the resolver did not answer', async () => {
+    cache.getCachedReportDomains.mockReturnValue(['a.example'])
+    cache.getLatestDnsHistoryCheckAt.mockReturnValue(null)
+    // Offline: every record looks missing. Stored, that would log them all as removed.
+    checkDomainDns.mockResolvedValue({ domain: 'a.example', lookupFailed: true })
+    checkTransportSecurity.mockResolvedValue({ domain: 'a.example', lookupFailed: true })
+
+    scheduler.scheduleDnsAutoCheck()
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect(checkDomainDns).toHaveBeenCalledTimes(1)
+    expect(cache.recordDnsHistory).not.toHaveBeenCalled()
+    expect(cache.upsertDnsHealthCache).not.toHaveBeenCalled()
+    expect(cache.recordTransportHistory).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it('reports failures in one notification and keeps checking', async () => {
     cache.getCachedReportDomains.mockReturnValue(['a.example', 'b.example'])
     cache.getLatestDnsHistoryCheckAt.mockReturnValue('not a date')
@@ -484,6 +526,116 @@ describe('scheduleMonthlyReport', () => {
     scheduler.scheduleMonthlyReport()
     await vi.advanceTimersByTimeAsync(30_000)
 
+    expect(setMonthlyReportRun).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the last reports of the month and for a fetch that could bring them', async () => {
+    const lastRun = new Date(2026, 6, 6).toISOString()
+    settings.current.global = globals({ pdfMonthlyEnabled: true, pdfMonthlyLastRun: lastRun })
+
+    // 1 August: the reports for 31 July are still on their way.
+    vi.setSystemTime(new Date(2026, 7, 1, 8))
+    cache.lastFetchAtFor.mockReturnValue(new Date(2026, 7, 1, 7).toISOString())
+    scheduler.scheduleMonthlyReport()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(setMonthlyReportRun).not.toHaveBeenCalled()
+
+    // 5 August, but the mailbox was last fetched on 1 August (the laptop slept): the
+    // cache ends there, so the PDF would miss the last days of July.
+    vi.setSystemTime(new Date(2026, 7, 5, 8))
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(setMonthlyReportRun).not.toHaveBeenCalled()
+
+    cache.lastFetchAtFor.mockReturnValue(new Date(2026, 7, 5, 8, 30).toISOString())
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(setMonthlyReportRun).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports after a week even when a mailbox is no longer fetched', async () => {
+    settings.current.global = globals({
+      pdfMonthlyEnabled: true,
+      pdfMonthlyLastRun: new Date(2026, 6, 6).toISOString()
+    })
+    cache.lastFetchAtFor.mockReturnValue(null)
+
+    vi.setSystemTime(new Date(2026, 7, 7, 12))
+    scheduler.scheduleMonthlyReport()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(setMonthlyReportRun).not.toHaveBeenCalled()
+
+    vi.setSystemTime(new Date(2026, 7, 8, 12))
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(setMonthlyReportRun).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes a file again that was made before the month was complete', async () => {
+    settings.current.global = globals({ pdfMonthlyEnabled: true })
+    pdf.slices = ['a.example', 'b.example'].map((domain) => ({
+      domain,
+      accountLabels: [],
+      reports: [{ ...report(1, 1), records: [] }],
+      forensicReports: []
+    }))
+    pdf.write.mockImplementationOnce((_dir: string, name: string) => name)
+    pdf.build.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('print failed'))
+
+    vi.setSystemTime(new Date(2026, 7, 3, 12))
+    scheduler.scheduleMonthlyReport()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(pdf.write).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(25 * 60 * 60_000)
+    // On the 4th: both, a.example included.
+    expect(pdf.write).toHaveBeenCalledTimes(3)
+  })
+
+  it('asks the mailboxes once before it reports with old data', async () => {
+    settings.current.global = globals({
+      pdfMonthlyEnabled: true,
+      pdfMonthlyLastRun: new Date(2026, 6, 6).toISOString(),
+      autoFetchMinutes: 24 * 60
+    })
+    cache.lastFetchAtFor.mockReturnValue(new Date(2026, 6, 20).toISOString())
+    const order: string[] = []
+    imap.fetchAndAnalyze.mockImplementation(async () => {
+      order.push('fetch')
+      return result()
+    })
+    setMonthlyReportRun.mockImplementation(() => order.push('report'))
+
+    // Started for the first time in weeks, past the deadline.
+    vi.setSystemTime(new Date(2026, 7, 12, 8))
+    scheduler.scheduleMonthlyReport()
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect(order).toEqual(['fetch', 'report'])
+  })
+
+  it('writes the other domains when one fails and retries only that one a day later', async () => {
+    settings.current.global = globals({ pdfMonthlyEnabled: true })
+    const slice = (domain: string): Record<string, unknown> => ({
+      domain,
+      accountLabels: [],
+      reports: [{ ...report(1, 1), records: [] }],
+      forensicReports: []
+    })
+    pdf.slices = [slice('a.example'), slice('b.example')]
+    pdf.build.mockRejectedValueOnce(new Error('print failed'))
+
+    scheduler.scheduleMonthlyReport()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(pdf.write).toHaveBeenCalledTimes(1)
+    expect(setMonthlyReportRun).not.toHaveBeenCalled()
+    expect(notify.mock.calls.flat().join(' ')).toContain('a.example: print failed')
+
+    const notified = notify.mock.calls.length
+    await vi.advanceTimersByTimeAsync(20 * 60 * 60_000)
+    expect(pdf.build).toHaveBeenCalledTimes(2)
+    expect(notify).toHaveBeenCalledTimes(notified)
+
+    await vi.advanceTimersByTimeAsync(5 * 60 * 60_000)
+    expect(pdf.write).toHaveBeenCalledTimes(2)
+    expect(String(pdf.write.mock.calls[1][1])).toContain('a.example')
     expect(setMonthlyReportRun).toHaveBeenCalledTimes(1)
   })
 

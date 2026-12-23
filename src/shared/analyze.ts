@@ -96,7 +96,7 @@ function isMailboxForwardingOverride(rec: SerializedRecord): boolean {
 }
 
 /** A receiver override is healthy only when it explicitly trusts the forwarder or ARC chain. */
-function isHealthyForwardingOverride(rec: SerializedRecord): boolean {
+export function isHealthyForwardingOverride(rec: SerializedRecord): boolean {
   return (rec.reasons ?? []).some((reason) => {
     const type = (reason.type ?? '').toLowerCase()
     return (
@@ -299,21 +299,30 @@ function addRecipient(target: Map<string, number>, domain: string, count: number
   target.set(domain, (target.get(domain) ?? 0) + count)
 }
 
-function topRecipients(counts: Map<string, number>): RecipientCount[] {
+function topRecipients(
+  counts: Map<string, number>,
+  limit = MAX_PROBLEM_RECIPIENTS
+): RecipientCount[] {
   return [...counts.entries()]
     .map(([domain, count]) => ({ domain, count }))
     .sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain))
-    .slice(0, MAX_PROBLEM_RECIPIENTS)
+    .slice(0, limit)
 }
 
-/** Recipient domains of delivered failures, by message count (empty when not reported). */
-export function summarizeRecipients(records: readonly SerializedRecord[]): RecipientCount[] {
+/**
+ * Recipient domains of the given records, by message count (empty when not reported).
+ * Cut to the most frequent ones unless the caller sets its own `limit`.
+ */
+export function summarizeRecipients(
+  records: readonly SerializedRecord[],
+  limit = MAX_PROBLEM_RECIPIENTS
+): RecipientCount[] {
   const counts = new Map<string, number>()
   for (const rec of records) {
     const to = (rec.envelopeTo ?? '').trim().toLowerCase()
     if (to) addRecipient(counts, to, rec.count || 0)
   }
-  return topRecipients(counts)
+  return topRecipients(counts, limit)
 }
 
 /**
@@ -509,6 +518,14 @@ export function recordMatchesSourceIp(recIp: string, filter: string | undefined)
   return ips.includes(recIp)
 }
 
+/**
+ * Problem sources handed to the views. They hide, filter and group the rows by network
+ * before showing the largest ones, and the PDF sums them up, so the list has to be whole:
+ * cut to what one table shows, a network spread over many addresses came out too small and
+ * a hidden row left the table empty. The cap only bounds a pathological report set.
+ */
+const MAX_DASHBOARD_PROBLEM_SOURCES = 2000
+
 export function buildDashboard(reports: ReportRow[]): DashboardData {
   if (reports.length === 0) return emptyDashboard()
 
@@ -570,7 +587,8 @@ export function buildDashboard(reports: ReportRow[]): DashboardData {
     bySourceIp: toNamedBuckets(bySourceIp, 40),
     byHeaderFrom: toNamedBuckets(byHeaderFrom, 25),
     volumeByDay: [...volumeMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
-    problemSources: buildProblemSources(reports, 40)
+    problemSources: buildProblemSources(reports, MAX_DASHBOARD_PROBLEM_SOURCES),
+    orgCount: byOrg.size
   }
 }
 
@@ -885,7 +903,11 @@ export function buildDomainStats(reports: ReportRow[]): DomainStats[] {
       verified: new Set<string>()
     }
     for (const rec of r.records) {
-      if (!rec.dkimDomain || isRelaxedAligned(rec.dkimDomain, domain)) {
+      // Selectors are looked up at `<selector>._domainkey.<policy domain>`. A signature of a
+      // subdomain (`d=mg.example.com`) keeps its key there, so its selector must not be
+      // reported as missing under the policy domain.
+      const dkimDomain = (rec.dkimDomain ?? '').trim().toLowerCase().replace(/\.$/, '')
+      if (!dkimDomain || dkimDomain === domain) {
         for (const sel of rec.dkimSelectors ?? []) {
           if (sel) cur.selectors.add(sel)
         }
@@ -922,7 +944,8 @@ export function buildDomainStats(reports: ReportRow[]): DomainStats[] {
  * - unknown: no DNS result yet
  */
 export function mergeDomainHealth(stats: DomainStats, dns: DnsCheckResult | null): DomainHealth {
-  if (!dns) {
+  // Without an answer from the resolver, missing records are not a finding.
+  if (!dns || dns.lookupFailed) {
     return {
       ...stats,
       dmarcPolicy: null,
@@ -930,7 +953,7 @@ export function mergeDomainHealth(stats: DomainStats, dns: DnsCheckResult | null
       dkimOk: null,
       dkimMissingSelectors: [],
       status: 'unknown',
-      reasons: ['health.reason.dnsPending']
+      reasons: [dns ? 'health.reason.dnsFailed' : 'health.reason.dnsPending']
     }
   }
 
@@ -942,8 +965,15 @@ export function mergeDomainHealth(stats: DomainStats, dns: DnsCheckResult | null
   const spfInvalid = dns.spf.found && (spfMultiple || spfSyntaxErrors.length > 0)
   const spfOk = dns.spf.found && !spfInvalid
   const selectors = dns.dkim.selectors
-  const dkimMissingSelectors = selectors.filter((s) => !s.found).map((s) => s.selector)
-  const dkimOk = selectors.length === 0 ? null : dkimMissingSelectors.length === 0
+  // A selector whose lookup failed is not known to be missing, nor to be fine.
+  const dkimMissingSelectors = selectors.filter((s) => !s.found && !s.error).map((s) => s.selector)
+  const dkimLookupFailed = selectors.some((s) => s.error)
+  const dkimOk =
+    dkimMissingSelectors.length > 0
+      ? false
+      : selectors.length === 0 || dkimLookupFailed
+        ? null
+        : true
 
   const reasons: string[] = []
   let status: DomainHealthStatus = 'ok'
@@ -951,6 +981,10 @@ export function mergeDomainHealth(stats: DomainStats, dns: DnsCheckResult | null
   if (!dmarcFound) {
     status = 'bad'
     reasons.push('health.reason.noDmarc')
+  } else if (dns.dmarc.multipleRecords) {
+    // Receivers apply no policy at all when the name holds more than one record.
+    status = 'bad'
+    reasons.push('health.reason.dmarcMultiple')
   }
   if (!dns.spf.found) {
     status = 'bad'
@@ -976,6 +1010,9 @@ export function mergeDomainHealth(stats: DomainStats, dns: DnsCheckResult | null
     if (dkimOk === false) {
       status = 'warn'
       reasons.push('health.reason.dkimMissing')
+    } else if (dkimLookupFailed) {
+      status = 'warn'
+      reasons.push('health.reason.dkimLookupFailed')
     }
     // Aggregate reports to an external address are dropped until that host authorizes them.
     if (dns.dmarc.reportAuth?.some((c) => c.tags.includes('rua') && c.authorized === false)) {

@@ -3,6 +3,8 @@ import { normalizeDomain } from '../../shared/dmarc-builder'
 import { t, type MessageKey } from '../../shared/i18n'
 import {
   assessRollout,
+  reportsForRollout,
+  rolloutStageSince,
   ROLLOUT_WINDOW_DAYS,
   type RolloutAssessment,
   type RolloutBlocker,
@@ -40,8 +42,12 @@ function domainOptions(extraDomain?: string): string[] {
   return [...new Set(domains.map((d) => normalizeDomain(d)).filter(Boolean))].sort()
 }
 
+/**
+ * Selectors that verified in the reports the assessment rests on. Taken from the rollout
+ * window only: a key retired long ago is rightly gone from DNS and must not hold up the step.
+ */
 function selectorsFor(domain: string): string[] {
-  const reports = state.fullResult?.reports ?? []
+  const reports = reportsForRollout(state.fullResult?.reports ?? [], domain)
   const stats = buildDomainStats(reports).find((s) => s.domain === domain)
   return stats?.dkimVerifiedSelectors ?? []
 }
@@ -88,13 +94,18 @@ function stepHtml(step: RolloutStep): string {
 }
 
 function verdictHtml(assessment: RolloutAssessment): string {
-  const current = assessment.currentStage
-    ? stageLabel(assessment.currentStage)
-    : t('rollout.currentNone')
+  const current = !assessment.stageKnown
+    ? t('rollout.currentUnknown')
+    : assessment.currentStage
+      ? stageLabel(assessment.currentStage)
+      : t('rollout.currentNone')
   let tone = 'blocked'
   let headline = ''
   let body = ''
-  if (!assessment.nextStage) {
+  if (!assessment.stageKnown) {
+    headline = t('rollout.verdict.unknown')
+    body = t('rollout.verdict.unknownBody')
+  } else if (!assessment.nextStage) {
     tone = 'done'
     headline = t('rollout.verdict.done')
     body = t('rollout.verdict.doneBody')
@@ -115,7 +126,11 @@ function verdictHtml(assessment: RolloutAssessment): string {
   </section>`
 }
 
-function whatIfHtml(scenario: RolloutWhatIfScenario): string {
+/**
+ * `relay`: messages on recipient-side relays, which the reject scenario leaves out because
+ * their fate depends on the recipient. Named on that card so the figure is not read as all.
+ */
+function whatIfHtml(scenario: RolloutWhatIfScenario, relay: number): string {
   const tone = scenario.affectedRate >= 1 ? 'bad' : scenario.affectedRate > 0 ? 'warn' : 'ok'
   const sources = scenario.affectedSources.length
     ? `<ul class="rollout-whatif-sources">
@@ -140,6 +155,10 @@ function whatIfHtml(scenario: RolloutWhatIfScenario): string {
         })
       )}</p>`
     : ''
+  const relayNote =
+    scenario.id === 'reject' && relay > 0
+      ? `<p class="hint">${escapeHtml(t('rollout.whatIf.relayNote', { count: relay }))}</p>`
+      : ''
   return `<article class="rollout-whatif-card ${tone}">
     <div class="rollout-whatif-head">
       <h5>${escapeHtml(t(`rollout.whatIf.${scenario.id}` as MessageKey))}</h5>
@@ -153,6 +172,7 @@ function whatIfHtml(scenario: RolloutWhatIfScenario): string {
     <p class="hint">${escapeHtml(t(`rollout.whatIf.${scenario.id}.hint` as MessageKey))}</p>
     ${sources}
     ${fix}
+    ${relayNote}
   </article>`
 }
 
@@ -160,7 +180,9 @@ function whatIfSection(assessment: RolloutAssessment): string {
   return `<section class="rollout-section">
     <h4>${escapeHtml(t('rollout.whatIf.title'))}</h4>
     <p class="hint">${escapeHtml(t('rollout.whatIf.hint'))}</p>
-    <div class="rollout-whatif-grid">${assessment.whatIf.map(whatIfHtml).join('')}</div>
+    <div class="rollout-whatif-grid">${assessment.whatIf
+      .map((scenario) => whatIfHtml(scenario, assessment.metrics.relay))
+      .join('')}</div>
   </section>`
 }
 
@@ -168,6 +190,11 @@ function whatIfSection(assessment: RolloutAssessment): string {
 function relaySection(assessment: RolloutAssessment): string {
   const m = assessment.metrics
   if (m.relay <= 0) return ''
+  const unlisted = assessment.relayRecipientCount - assessment.relayRecipients.length
+  const more =
+    unlisted > 0
+      ? `<p class="hint">${escapeHtml(t('rollout.relay.more', { count: unlisted }))}</p>`
+      : ''
   return `<section class="rollout-section">
     <h4>${escapeHtml(t('rollout.relay.title'))}</h4>
     <p class="hint">${escapeHtml(
@@ -183,6 +210,7 @@ function relaySection(assessment: RolloutAssessment): string {
         )
         .join('')}
     </ul>
+    ${more}
   </section>`
 }
 
@@ -251,7 +279,9 @@ async function evaluate(domain: string, forceDns = false): Promise<void> {
     setMessage(t('rollout.loading', { domain }))
     try {
       dns = await window.api.checkDns(domain, selectorsFor(domain))
-      dnsByDomain.set(domain, dns)
+      // A check the resolver did not answer is shown, but not kept for the next opening.
+      if (dns.lookupFailed) dnsByDomain.delete(domain)
+      else dnsByDomain.set(domain, dns)
       void refreshDomainHealth(state.fullResult, { force: true })
     } catch (err) {
       setMessage(
@@ -263,7 +293,22 @@ async function evaluate(domain: string, forceDns = false): Promise<void> {
     // A slow DNS answer must not overwrite a domain the user switched to meanwhile.
     if (normalizeDomain(rolloutDomainEl.value) !== domain) return
   }
-  render(assessRollout({ domain, reports, dns, windowDays: ROLLOUT_WINDOW_DAYS }))
+  let stageSince: string | null = null
+  try {
+    stageSince = rolloutStageSince((await window.api.dnsHistory(domain)).drifts)
+  } catch {
+    // Without the history only `p=` tells the stages apart.
+  }
+  if (normalizeDomain(rolloutDomainEl.value) !== domain) return
+  render(
+    assessRollout({
+      domain,
+      reports,
+      dns,
+      windowDays: ROLLOUT_WINDOW_DAYS,
+      stageSince
+    })
+  )
 }
 
 function fillDomains(initialDomain?: string): string {

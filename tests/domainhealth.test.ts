@@ -164,6 +164,68 @@ describe('buildDomainHealth', () => {
     expect(cache.upsertDnsHealthCache).not.toHaveBeenCalled()
   })
 
+  it('rates a check without resolver answers as unknown and stores nothing', async () => {
+    // Offline: every record looks missing, which is no finding about the domain.
+    checkDomainDns.mockResolvedValue(
+      dns('example.com', {
+        dmarc: { found: false, records: [], policy: null, rua: null, ruf: null },
+        spf: { found: false, records: [] },
+        lookupFailed: true
+      })
+    )
+
+    const [health] = await buildDomainHealth([stats('example.com')])
+
+    expect(health?.status).toBe('unknown')
+    expect(health?.reasons).toEqual(['health.reason.dnsFailed'])
+    expect(cache.recordDnsHistory).not.toHaveBeenCalled()
+    expect(cache.upsertDnsHealthCache).not.toHaveBeenCalled()
+  })
+
+  it('does not call a selector missing when its lookup failed', async () => {
+    cache.getDomainDkimSelectors.mockReturnValue([selector('s1'), selector('s2')])
+    checkDomainDns.mockResolvedValue(
+      dns('example.com', {
+        dkim: {
+          selectors: [
+            { selector: 's1', found: true, record: 'v=DKIM1' },
+            { selector: 's2', found: false, record: null, error: 'queryTxt ETIMEOUT' }
+          ]
+        }
+      })
+    )
+
+    const [health] = await buildDomainHealth([stats('example.com')])
+
+    // Not missing, but not confirmed either.
+    expect(health).toMatchObject({
+      status: 'warn',
+      dkimOk: null,
+      dkimMissingSelectors: [],
+      reasons: ['health.reason.dkimLookupFailed']
+    })
+  })
+
+  it('is critical when several DMARC records are published', async () => {
+    checkDomainDns.mockResolvedValue(
+      dns('example.com', {
+        dmarc: {
+          found: true,
+          records: ['v=DMARC1; p=reject', 'v=DMARC1; p=none'],
+          policy: 'reject',
+          rua: null,
+          ruf: null,
+          multipleRecords: true
+        }
+      })
+    )
+
+    const [health] = await buildDomainHealth([stats('example.com')])
+
+    expect(health?.status).toBe('bad')
+    expect(health?.reasons).toContain('health.reason.dmarcMultiple')
+  })
+
   it('keeps the other domains when one of them fails', async () => {
     checkDomainDns.mockImplementation(async (domain: string) => {
       if (domain === 'broken.example') throw new Error('timeout')

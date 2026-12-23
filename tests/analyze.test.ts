@@ -750,6 +750,36 @@ describe('buildDashboard', () => {
     ])
   })
 
+  it('hands every problem source to the views, not just the largest forty', () => {
+    const failing = (index: number): SerializedRecord =>
+      record({
+        sourceIp: `203.0.113.${index}`,
+        count: 200 - index,
+        passesDmarc: false,
+        spfResult: 'fail',
+        dkimResult: 'fail'
+      })
+    const d = buildDashboard([
+      report({ records: Array.from({ length: 120 }, (_, index) => failing(index + 1)) })
+    ])
+
+    // The views hide, filter and group these rows and the PDF sums them up. Cut to forty,
+    // an ignored row left a gap and the sum covered only part of the failures.
+    expect(d.problemSources).toHaveLength(120)
+    expect(d.problemSources.reduce((sum, row) => sum + row.count, 0)).toBe(
+      Array.from({ length: 120 }, (_, index) => 199 - index).reduce((a, b) => a + b, 0)
+    )
+  })
+
+  it('counts every reporting organization, however many the chart shows', () => {
+    const reports = Array.from({ length: 30 }, (_, index) =>
+      report({ reportId: `r-${index}`, orgName: `receiver-${index}.example` })
+    )
+    const d = buildDashboard(reports)
+    expect(d.byOrg).toHaveLength(25)
+    expect(d.orgCount).toBe(30)
+  })
+
   it('retains raw authentication passes for alignment diagnosis', () => {
     const d = buildDashboard([
       report({

@@ -4,8 +4,10 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 export default defineConfig({
   main: {
     plugins: [
+      // The parser is ESM-only and gets bundled, together with the unzip library it
+      // shares with the report import.
       externalizeDepsPlugin({
-        exclude: ['@koduhai/dmarc-parser']
+        exclude: ['@koduhai/dmarc-parser', 'fflate']
       })
     ],
     resolve: {

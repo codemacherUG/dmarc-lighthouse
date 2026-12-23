@@ -2581,7 +2581,7 @@
               </label>
               <label>
                 <span data-i18n="builder.policy.pct">Anteil (pct=, veraltet)</span>
-                <input id="builder-pct" type="number" min="1" max="100" value="100" />
+                <input id="builder-pct" type="number" min="0" max="100" value="100" />
                 <span class="field-hint" data-i18n="builder.policy.pctHint"
                   >Historisch (RFC 9989): Prozent der Mails, auf die quarantine/reject angewendet
                   wird. Für einen Testbetrieb besser „Testbetrieb (t=y)” unten verwenden.</span
@@ -2829,6 +2829,21 @@
                 <input id="spf-builder-use-mx" type="checkbox" />
                 <span data-i18n="spfBuilder.mechanisms.useMx">MX-Hosts der Domain (mx)</span>
               </label>
+              <label class="span-2">
+                <span data-i18n="spfBuilder.mechanisms.other">Weitere Terme</span>
+                <textarea
+                  id="spf-builder-other"
+                  rows="3"
+                  spellcheck="false"
+                  data-i18n-placeholder="spfBuilder.mechanisms.otherPlaceholder"
+                  placeholder="Ein Term pro Zeile, z. B. a:mail.example.com"
+                ></textarea>
+                <span class="field-hint" data-i18n="spfBuilder.mechanisms.otherHint"
+                  >Wird unverändert in den Record geschrieben: a:/mx: mit Hostnamen, exists:,
+                  redirect=, Mechanismen mit Qualifier wie -ip4:… Hier steht auch, was ein
+                  geladener Record enthält und die Felder oben nicht abbilden.</span
+                >
+              </label>
               <label>
                 <span data-i18n="spfBuilder.mechanisms.all">Abschluss (all)</span>
                 <select id="spf-builder-all">
@@ -2843,6 +2858,9 @@
                   </option>
                   <option value="+all" data-i18n="spfBuilder.mechanisms.allPass">
                     +all — alles erlauben (unsicher)
+                  </option>
+                  <option value="none" data-i18n="spfBuilder.mechanisms.allNone">
+                    kein all — der Record endet mit redirect=
                   </option>
                 </select>
                 <span class="field-hint" data-i18n="spfBuilder.mechanisms.allHint"

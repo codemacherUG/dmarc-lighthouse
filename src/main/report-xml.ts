@@ -112,6 +112,8 @@ function sanitizeReportFilenamePart(value: string): string {
   return (
     value
       .trim()
+      // Cut first: trimming underscores is quadratic on a long run that does not end the text.
+      .slice(0, 400)
       .replace(/[^\w.-]+/g, '_')
       .replace(/^_+|_+$/g, '')
       .slice(0, 80) || 'report'

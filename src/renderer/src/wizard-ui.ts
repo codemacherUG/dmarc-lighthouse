@@ -3,6 +3,7 @@ import {
   buildDmarcRecord,
   DEFAULT_BUILDER_INPUT,
   defaultDmarcMailbox,
+  isDmarcRecord,
   isValidDomain,
   normalizeDomain,
   normalizeFo,
@@ -217,6 +218,31 @@ function ensureDefaultMailboxes(domain: string): void {
   if (!builderRufEl.value.trim()) builderRufEl.value = mailbox
 }
 
+/** Domain whose published record filled the form last. */
+let templateDomain: string | null = null
+/** Domain the form belongs to; its mailbox is the one suggested for the reports. */
+let formDomain: string | null = null
+
+/** Nothing of another domain may end up in this one's record: policy, addresses, live record. */
+function switchFormDomain(domain: string): void {
+  if (formDomain !== domain) {
+    liveDnsValue = null
+    builderDomainStatusEl.textContent = ''
+    if (templateDomain && templateDomain !== domain) {
+      fillForm({ ...DEFAULT_BUILDER_INPUT, domain })
+      templateDomain = null
+    } else if (formDomain) {
+      // Own entries stay; only the suggestion for the former domain goes.
+      const suggested = defaultDmarcMailbox(formDomain)
+      for (const field of [builderRuaEl, builderRufEl]) {
+        if (field.value.trim() === suggested) field.value = ''
+      }
+    }
+    formDomain = domain
+  }
+  ensureDefaultMailboxes(domain)
+}
+
 async function loadDnsTemplate(): Promise<void> {
   const domain = normalizeDomain(builderDomainEl.value)
   if (!isValidDomain(domain)) {
@@ -230,12 +256,42 @@ async function loadDnsTemplate(): Promise<void> {
     const result = await window.api.checkDns(domain)
     void refreshDomainHealth(state.fullResult, { force: true })
     builderDomainEl.value = result.domain
-    ensureDefaultMailboxes(result.domain)
-    const existing =
-      result.dmarc.records.find((r) => /v\s*=\s*DMARC1/i.test(r)) ?? result.dmarc.records[0] ?? null
+    switchFormDomain(result.domain)
+    templateDomain = result.domain
+    const existing = result.dmarc.records.find(isDmarcRecord) ?? null
+    if (!existing && result.lookupFailed) {
+      throw new Error(result.dmarc.error ?? result.spf.error ?? 'DNS')
+    }
+    if (existing && result.dmarc.treeWalked) {
+      // The record of a parent domain: this one has none of its own, but the policy that
+      // applies to it (`sp=` included) is where its record should start.
+      liveDnsValue = null
+      const policy = parseDmarcRecord(`v=DMARC1; p=${result.dmarc.policy ?? 'none'}`).policy
+      fillForm({
+        ...DEFAULT_BUILDER_INPUT,
+        rua: builderRuaEl.value,
+        ruf: builderRufEl.value,
+        domain: result.domain,
+        policy: policy ?? 'none'
+      })
+      builderDomainStatusEl.textContent = t('builder.domain.inherited', {
+        policy: policy ?? 'none'
+      })
+      builderDomainStatusEl.className = 'builder-status'
+      return
+    }
     liveDnsValue = existing
     if (existing) {
-      fillForm({ domain: result.domain, ...parseDmarcRecord(existing) })
+      // Start from the defaults: a tag the record does not set would otherwise keep the
+      // value of whatever was loaded or entered before.
+      fillForm({
+        ...DEFAULT_BUILDER_INPUT,
+        // The suggested mailboxes stay unless the record names its own.
+        rua: builderRuaEl.value,
+        ruf: builderRufEl.value,
+        domain: result.domain,
+        ...parseDmarcRecord(existing)
+      })
       builderDomainStatusEl.textContent = t('builder.domain.loaded')
       builderDomainStatusEl.className = 'builder-status ok'
     } else {
@@ -253,11 +309,13 @@ async function loadDnsTemplate(): Promise<void> {
 }
 
 function openBuilder(initialDomain?: string): void {
+  templateDomain = null
+  formDomain = null
   fillForm({ ...DEFAULT_BUILDER_INPUT })
   const domain = suggestInitialWizardDomain(initialDomain)
   if (domain) {
     builderDomainEl.value = domain
-    ensureDefaultMailboxes(domain)
+    switchFormDomain(domain)
   }
   liveDnsValue = null
   builderDomainStatusEl.textContent = ''
@@ -292,7 +350,7 @@ export function initWizardUi(): void {
     if (currentStep === 'domain') {
       const domain = normalizeDomain(builderDomainEl.value)
       builderDomainEl.value = domain
-      ensureDefaultMailboxes(domain)
+      switchFormDomain(domain)
     }
     const idx = stepIndex(currentStep)
     showStep(BUILDER_STEPS[idx + 1])
@@ -304,7 +362,7 @@ export function initWizardUi(): void {
 
   builderDomainEl.addEventListener('change', () => {
     const domain = normalizeDomain(builderDomainEl.value)
-    if (domain) ensureDefaultMailboxes(domain)
+    if (isValidDomain(domain)) switchFormDomain(domain)
   })
 
   bindWizardCopyButtons(builderResultEl, 'builder.result.copy', 'builder.result.copied')

@@ -31,7 +31,8 @@ import {
   mergeTlsRptReports,
   reportKeyFor,
   reseedKnownIps,
-  saveCache
+  saveCache,
+  touchLastFetch
 } from './cache'
 import { t } from '../shared/i18n'
 import { resolveIps } from './ipinfo'
@@ -463,8 +464,8 @@ async function fetchFromMailbox(
 
     const searchQuery = buildReportSearchQuery(subjectFilter, effectiveLastUid)
 
-    const uids = await client.search(searchQuery, { uid: true })
-    const uidList = Array.isArray(uids) ? uids.filter((u) => u > effectiveLastUid) : []
+    const uids = await searchUids(client, searchQuery, path)
+    const uidList = uids.filter((u) => u > effectiveLastUid)
 
     if (uidList.length === 0) {
       return emptyMailboxFetch(effectiveLastUid, serverUidValidity ?? storedUidValidity ?? null)
@@ -519,6 +520,21 @@ async function fetchFromMailbox(
   }
 }
 
+/**
+ * UID SEARCH that fails loudly. imapflow answers a rejected or broken SEARCH with `false`
+ * instead of throwing; taken for "no messages", that would end the fetch as up to date and
+ * cancel a pending full re-read.
+ */
+async function searchUids(
+  client: ImapFlow,
+  query: Record<string, unknown>,
+  path: string
+): Promise<number[]> {
+  const uids = await client.search(query, { uid: true })
+  if (!Array.isArray(uids)) throw new Error(t('imap.searchFailed', { mailbox: path }))
+  return uids
+}
+
 /** All UIDs matching the subject filter (seen + unseen). Empty filter → []. */
 async function searchMatchingUids(
   client: ImapFlow,
@@ -530,8 +546,8 @@ async function searchMatchingUids(
   const path = await resolveServerMailboxPath(client, mailbox)
   const lock = await client.getMailboxLock(path)
   try {
-    const uids = await client.search(buildReportSearchQuery(filter, 0), { uid: true })
-    return Array.isArray(uids) ? uids.filter((u) => u > 0).sort((a, b) => a - b) : []
+    const uids = await searchUids(client, buildReportSearchQuery(filter, 0), path)
+    return uids.filter((u) => u > 0).sort((a, b) => a - b)
   } finally {
     lock.release()
   }
@@ -612,7 +628,14 @@ async function sweepSourceToArchive(
   onProgress: ProgressCallback
 ): Promise<string[]> {
   const notes: string[] = []
-  const moveUids = await searchMatchingUids(client, settings.mailbox, settings.subjectFilter)
+  let moveUids: number[]
+  try {
+    moveUids = await searchMatchingUids(client, settings.mailbox, settings.subjectFilter)
+  } catch (err) {
+    // The reports are stored by now; a failed sweep only leaves the mails where they are.
+    notes.push(t('imap.moveFailed', { detail: formatImapError(err) }))
+    return notes
+  }
   if (moveUids.length === 0) return notes
 
   if (settings.markSeenAfterFetch) {
@@ -636,7 +659,8 @@ async function sweepSourceToArchive(
 
 export async function fetchAndAnalyze(
   settings: ImapConnectionInput,
-  onProgress: ProgressCallback
+  onProgress: ProgressCallback,
+  options: { retentionDays?: number } = {}
 ): Promise<AnalyzeResult> {
   const accountKey = accountKeyFor(settings.user, settings.host, settings.mailbox)
   const cached = loadCachedReports(accountKey)
@@ -720,6 +744,8 @@ export async function fetchAndAnalyze(
             lastFailingTotal: cached.meta.lastFailingTotal,
             knownSourceIps: cached.meta.knownSourceIps
           })
+        } else {
+          touchLastFetch(accountKey)
         }
         if (fullReread) clearFullRereadPending(accountKey)
         const notes: string[] = []
@@ -763,9 +789,24 @@ export async function fetchAndAnalyze(
       }
 
       const merged = mergeReports(cached.reports, freshReports)
-      // Reports read again (full re-read, UIDVALIDITY reset) are not new.
-      const cachedKeys = new Set(cached.reports.map(reportKeyFor))
-      const newReportCount = freshReports.filter((r) => !cachedKeys.has(reportKeyFor(r))).length
+      // Reports read again (full re-read, UIDVALIDITY reset) are not new, and a report that
+      // arrived twice (two rua addresses ending in one mailbox) is new once.
+      const seenKeys = new Set(cached.reports.map(reportKeyFor))
+      const newReports = freshReports.filter((r) => {
+        const key = reportKeyFor(r)
+        if (seenKeys.has(key)) return false
+        seenKeys.add(key)
+        return true
+      })
+      const newReportCount = newReports.length
+      // Failures the fetch brought in. Reports past the retention are deleted right after
+      // the fetch and must not raise an alert on their way out.
+      const retentionDays = options.retentionDays ?? 0
+      const keepFrom = retentionDays > 0 ? Date.now() - retentionDays * 86_400_000 : null
+      const newFailing = newReports.reduce((sum, r) => {
+        const end = Date.parse(r.dateEnd || r.dateBegin)
+        return keepFrom != null && Number.isFinite(end) && end < keepFrom ? sum : sum + r.failing
+      }, 0)
       const mergedForensic = mergeForensicReports(cached.forensicReports, freshForensic)
       const mergedTlsRpt = mergeTlsRptReports(cached.tlsRptReports, freshTlsRpt)
 
@@ -813,6 +854,7 @@ export async function fetchAndAnalyze(
         tlsRptReports: mergedTlsRpt
       })
       result.newSourceIps = newSourceIps
+      result.newFailing = newFailing
       addPendingSourceIps(accountKey, newSourceIps)
       const pendingIps = [...new Set([...cached.meta.pendingSourceIps, ...newSourceIps])]
       result.newSendingSources = await resolveNewSendingSources(pendingIps, merged)
@@ -885,9 +927,4 @@ export async function fetchAndAnalyze(
     })
     throw err
   }
-}
-
-export function previousFailingTotal(settings: ImapConnectionInput): number {
-  const key = accountKeyFor(settings.user, settings.host, settings.mailbox)
-  return loadCachedReports(key).meta.lastFailingTotal
 }

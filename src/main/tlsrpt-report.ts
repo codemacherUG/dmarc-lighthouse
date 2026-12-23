@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
-import { simpleParser } from 'mailparser'
 import type { TlsRptFailureDetailRow, TlsRptPolicyRow, TlsRptReportRow } from '../shared/types'
+import { parseReportMail } from './mail-parse'
 
 const MAX_COMPRESSED_BYTES = 10 * 1024 * 1024
 const MAX_REPORT_BYTES = 25 * 1024 * 1024
@@ -128,7 +128,7 @@ function decodeAttachment(content: Buffer): Buffer | null {
 export async function parseTlsRptMime(source: Buffer): Promise<TlsRptReportRow[]> {
   const candidate = source.toString('latin1').toLowerCase()
   if (!candidate.includes('tlsrpt') && !candidate.includes('report domain:')) return []
-  const message = await simpleParser(source)
+  const message = await parseReportMail(source)
   const reports: TlsRptReportRow[] = []
   for (const attachment of message.attachments) {
     const content = decodeAttachment(attachment.content)

@@ -88,6 +88,24 @@ describe('markRecipientRelays', () => {
     expect(markRecipientRelays(records, 'example.com')[1].recipientRelay).toBe(true)
   })
 
+  it('needs the signature of the direct delivery, not one of another sending system', () => {
+    // A second system of the sender on a provider IP, signing with its own broken selector
+    // while SPF misses it: the sender's setup, even though another path passes.
+    const ownTenant = relayHop({ dkimSelectors: ['selector1'] })
+    expect(markRecipientRelays([record(), ownTenant], 'example.com')[1].recipientRelay).toBe(
+      undefined
+    )
+    expect(categorizeFailure(ownTenant, 'example.com')).toBe('broken')
+
+    // Any passing delivery with that signature is enough, in any spelling of the selector.
+    const records = [
+      record({ sourceIp: '212.227.15.4', dkimSelectors: [] }),
+      record({ dkimSelectors: ['Selector1', 's1'] }),
+      ownTenant
+    ]
+    expect(markRecipientRelays(records, 'example.com')[2].recipientRelay).toBe(true)
+  })
+
   it('needs a passing delivery to the same recipient domain from another IP', () => {
     const noDirect = markRecipientRelays([relayHop()], 'example.com')
     expect(noDirect[0].recipientRelay).toBeUndefined()
@@ -150,6 +168,38 @@ describe('markRecipientRelays', () => {
 
     const stale = markRecipientRelays([relayHop({ recipientRelay: true })], 'example.com')
     expect(stale[0]).not.toHaveProperty('recipientRelay')
+  })
+})
+
+describe('markRecipientRelays on a large report', () => {
+  it('stays linear in the number of records', () => {
+    const records: SerializedRecord[] = []
+    for (let i = 0; i < 10_000; i += 1) {
+      const ip = `198.51.${Math.floor(i / 250)}.${i % 250}`
+      records.push(record({ sourceIp: ip }), relayHop({ sourceIp: `40.93.${ip.slice(7)}` }))
+    }
+
+    const started = performance.now()
+    const marked = markRecipientRelays(records, 'example.com')
+
+    // Comparing every failure with every direct delivery took over ten seconds here,
+    // and the cache load pays that for each report on every start.
+    expect(performance.now() - started).toBeLessThan(1500)
+    expect(marked.filter((r) => r.recipientRelay)).toHaveLength(10_000)
+  })
+
+  it('keeps telling a relay from a second system when a domain signs in many ways', () => {
+    const records: SerializedRecord[] = []
+    // More signature variants than the comparison keeps: the surplus is not looked at.
+    for (let i = 0; i < 40; i += 1) {
+      records.push(record({ sourceIp: `198.51.100.${i}`, dkimSelectors: [`sel${i}`] }))
+    }
+    records.push(relayHop({ dkimSelectors: ['sel3'] }), relayHop({ dkimSelectors: ['other'] }))
+
+    const marked = markRecipientRelays(records, 'example.com')
+
+    expect(marked.at(-2)?.recipientRelay).toBe(true)
+    expect(marked.at(-1)?.recipientRelay).toBeUndefined()
   })
 })
 
@@ -233,6 +283,23 @@ describe('recipient relays in the analysis', () => {
       recipients: 'recipient.example'
     })
   })
+
+  it('counts only the relay messages of a source that also fails for other reasons', () => {
+    // Same provider IP: 3 relay hops, and 10 failures to a recipient with no direct delivery.
+    const result = analyzeFromReports([
+      report([
+        record({ count: 20 }),
+        relayHop({ count: 3 }),
+        relayHop({ count: 10, envelopeTo: 'elsewhere.example' })
+      ])
+    ])
+    expect(result.dashboard.problemSources.map((s) => [s.category, s.count])).toEqual([
+      ['broken', 13]
+    ])
+    expect(
+      buildFindings({ result }).find((f) => f.key === 'pdf.finding.recipientRelay')?.params
+    ).toMatchObject({ count: 3 })
+  })
 })
 
 function recordXml(input: {
@@ -291,6 +358,34 @@ describe('envelope_to in aggregate reports', () => {
       })
     ])
     expect(extractEnvelopeTo(xml)).toEqual(['recipient.example', null, null])
+  })
+
+  it('reads CDATA values and tags with attributes, and ignores look-alike tag names', () => {
+    const xml = `<feedback><records>
+      <record id="1"><identifiers><envelope_to xml:space="preserve"><![CDATA[ Recipient.Example ]]></envelope_to></identifiers></record >
+      <record><identifiers><envelope_tox>other.example</envelope_tox></identifiers></record>
+    </records></feedback>`
+    expect(extractEnvelopeTo(xml)).toEqual(['recipient.example', null])
+  })
+
+  it('stays fast on opening tags that never close', () => {
+    // Well-formed for an XML parser (the tags are CDATA text), but each one made a lazy
+    // regular expression rescan the rest of the report.
+    const hostile = [
+      `<record>${'<envelope_to>'.repeat(100_000)}</record>`,
+      `<extra><![CDATA[${'<record>'.repeat(200_000)}]]></extra>`,
+      `<extra><![CDATA[${'<!-- '.repeat(200_000)}]]></extra>`,
+      `<record><identifiers><envelope_to>${'a'.repeat(2_000_000)}</envelope_to></identifiers></record>`
+    ]
+    for (const tail of hostile) {
+      const xml = feedbackXml([
+        recordXml({ ip: SENDER_IP, count: 1, dkim: 'pass', spf: 'pass', envelopeTo: 'a.example' }),
+        tail
+      ])
+      const started = performance.now()
+      expect(extractEnvelopeTo(xml)[0]).toBe('a.example')
+      expect(performance.now() - started).toBeLessThan(1000)
+    }
   })
 
   it('stores it on the parsed records and recognizes the relay hop', async () => {

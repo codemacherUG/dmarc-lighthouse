@@ -14,7 +14,7 @@ import {
 } from '../src/main/dnscheck'
 import { t } from '../src/shared/i18n'
 import { selectorsForDnsCheck } from '../src/shared/dkim-selector'
-import { resolveMxReliable, resolveTxtReliable } from '../src/main/dns-env'
+import { resolveMxReliable, resolveNsReliable, resolveTxtReliable } from '../src/main/dns-env'
 
 vi.mock('../src/main/dns-env', async () => {
   const actual = await vi.importActual<typeof import('../src/main/dns-env')>('../src/main/dns-env')
@@ -27,6 +27,9 @@ vi.mock('../src/main/dns-env', async () => {
       const record = txtByZone.get(zone)
       if (!record) throw Object.assign(new Error('ENODATA'), { code: 'ENODATA' })
       return [[record]]
+    }),
+    resolveNsReliable: vi.fn(async () => {
+      throw Object.assign(new Error('ENODATA'), { code: 'ENODATA' })
     }),
     resolveMxReliable: vi.fn(async () => [
       { exchange: 'mx2.example.com.', priority: 20 },
@@ -156,6 +159,20 @@ describe('resolveTxtRecords', () => {
       ['v=DKIM1; k=rsa; p=test']
     ])
   })
+
+  it('asks the recursive resolver for a service name delegated to other servers', async () => {
+    txtByHost = new Map([['_dmarc.example.com', 'v=DMARC1; p=reject']])
+    const auth = { resolveTxt: vi.fn(async () => []), resolveCname: vi.fn(async () => []) }
+
+    // Without a delegation the answer of the domain's own server is final.
+    await expect(resolveTxtRecords('_dmarc.example.com', auth)).resolves.toEqual([])
+
+    vi.mocked(resolveNsReliable).mockResolvedValueOnce(['ns1.dmarc-service.example'])
+    await expect(resolveTxtRecords('_dmarc.example.com', auth)).resolves.toEqual([
+      ['v=DMARC1; p=reject']
+    ])
+    txtByHost.clear()
+  })
 })
 
 describe('ancestorZones', () => {
@@ -184,6 +201,18 @@ describe('parseDmarcPolicy', () => {
   it('defaults testing/psd to false and np to null when absent', () => {
     const parsed = parseDmarcPolicy(['v=DMARC1; p=none'])
     expect(parsed).toMatchObject({ testing: false, np: null, psd: false })
+  })
+
+  it('reads the policy in lower case, along with sp=', () => {
+    const parsed = parseDmarcPolicy(['v=DMARC1; p=Reject; sp=NONE'])
+    expect(parsed).toMatchObject({ policy: 'reject', subdomainPolicy: 'none' })
+    expect(parseDmarcPolicy(['v=DMARC1; p=none']).subdomainPolicy).toBeNull()
+  })
+
+  it('reads nothing from a TXT value that is no DMARC record', () => {
+    // The tag appears somewhere in the text; a receiver discards the record all the same.
+    const parsed = parseDmarcPolicy(['note: p=reject once v=DMARC1 is set up'])
+    expect(parsed).toMatchObject({ policy: null, rua: null })
   })
 })
 
@@ -252,6 +281,38 @@ describe('discoverDmarcRecords', () => {
     const result = await discoverDmarcRecords('mail.foo.example.com', null)
     expect(result.records).toEqual([])
     expect(result.zone).toBe('mail.foo.example.com')
+    expect(result.error).toBeUndefined()
+  })
+
+  it('keeps only the DMARC records of the name', async () => {
+    vi.mocked(resolveTxtReliable).mockResolvedValueOnce([
+      ['v=spf1 include:_spf.example.net -all'],
+      ['google-site-verification=abc'],
+      ['v=DMARC1; ', 'p=reject']
+    ])
+    const result = await discoverDmarcRecords('example.com', null)
+    expect(result.records).toEqual(['v=DMARC1; p=reject'])
+  })
+
+  it('walks on when the name holds TXT values but no DMARC record', async () => {
+    txtByZone = new Map([
+      ['mail.example.com', 'v=spf1 -all'],
+      ['example.com', 'v=DMARC1; p=quarantine']
+    ])
+    const result = await discoverDmarcRecords('mail.example.com', null)
+    expect(result).toMatchObject({ zone: 'example.com', treeWalked: true })
+  })
+
+  it('does not take the record of a parent when the name itself could not be read', async () => {
+    txtByZone = new Map([['example.com', 'v=DMARC1; p=none']])
+    vi.mocked(resolveTxtReliable).mockRejectedValueOnce(
+      Object.assign(new Error('queryTxt ETIMEOUT _dmarc.mail.example.com'), { code: 'ETIMEOUT' })
+    )
+    const result = await discoverDmarcRecords('mail.example.com', null)
+    // The subdomain may publish p=reject of its own; the parent's p=none proves nothing.
+    expect(result.records).toEqual([])
+    expect(result.treeWalked).toBe(false)
+    expect(result.error).toContain('ETIMEOUT')
   })
 })
 
@@ -333,6 +394,27 @@ describe('inspectDkimRecord', () => {
       weakKey: false,
       testing: false
     })
+  })
+
+  it('does not count a cut-off or unreadable key as found', () => {
+    const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const full = (publicKey.export({ type: 'spki', format: 'der' }) as Buffer).toString('base64')
+    for (const p of [full.slice(0, 236), 'abc', Buffer.alloc(31, 7).toString('base64')]) {
+      expect(inspectDkimRecord(`v=DKIM1; p=${p}`)).toMatchObject({
+        found: false,
+        revoked: false,
+        invalidKey: true
+      })
+    }
+    expect(
+      inspectDkimRecord(`v=DKIM1; k=ed25519; p=${Buffer.alloc(31, 7).toString('base64')}`)
+    ).toMatchObject({ found: false, invalidKey: true })
+  })
+
+  it('reads an RSA key published in the PKCS#1 form', () => {
+    const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const p = (publicKey.export({ type: 'pkcs1', format: 'der' }) as Buffer).toString('base64')
+    expect(inspectDkimRecord(`v=DKIM1; p=${p}`)).toMatchObject({ found: true, keyBits: 2048 })
   })
 
   it('recognizes ed25519 256-bit keys', () => {

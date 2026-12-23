@@ -12,8 +12,15 @@ export function exportReportZip(report: ReportRow): { filename: string; data: Bu
   }
 }
 
-function csvEscape(value: string | number | null | undefined): string {
-  const s = value == null ? '' : String(value)
+/**
+ * One CSV cell. Text from a report - its ID, the reporter's name, a From domain, a comment -
+ * is written by whoever sent the report. A cell that begins with `=`, `+`, `-` or `@` is
+ * run as a formula when the file is opened in a spreadsheet, so such text gets a leading
+ * apostrophe, which makes the cell plain text. Numbers stay numbers.
+ */
+export function csvEscape(value: string | number | null | undefined): string {
+  let s = value == null ? '' : String(value)
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`
   if (/[",\n\r]/.test(s)) return `"${s.replaceAll('"', '""')}"`
   return s
 }

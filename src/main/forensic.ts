@@ -36,12 +36,27 @@ function header(map: Map<string, string>, ...names: string[]): string | null {
   return null
 }
 
+/** Longest header value kept; a failure report must not store a megabyte in one field. */
+const MAX_FORENSIC_FIELD = 998
+
+function clip(value: string | null): string | null {
+  return value && value.length > MAX_FORENSIC_FIELD ? value.slice(0, MAX_FORENSIC_FIELD) : value
+}
+
+/**
+ * Address between the first non-empty `<…>` pair, else the trimmed value. An index scan:
+ * a pattern like `<([^>]+)>` rescans the rest of the text for every `<` without a `>`.
+ */
 function extractAddress(value: string | null): string | null {
   if (!value) return null
-  const angle = value.match(/<([^>]+)>/)
-  if (angle?.[1]) return angle[1].trim()
-  const plain = value.trim()
-  return plain || null
+  let open = value.indexOf('<')
+  while (open !== -1) {
+    const close = value.indexOf('>', open + 1)
+    if (close === -1) break
+    if (close > open + 1) return clip(value.slice(open + 1, close).trim())
+    open = value.indexOf('<', close + 1)
+  }
+  return clip(value.trim()) || null
 }
 
 function extractBoundary(contentType: string | null): string | null {
@@ -124,15 +139,15 @@ function buildRow(input: {
 }): ForensicReportRow {
   const f = input.feedback
   const o = input.originalHeaders
-  const sourceIp = header(f, 'Source-IP', 'Source-Ip')
+  const sourceIp = clip(header(f, 'Source-IP', 'Source-Ip'))
   const arrivalDate = toIsoMaybe(header(f, 'Arrival-Date', 'Received-Date'))
   const envelopeFrom = extractAddress(
     header(f, 'Original-Mail-From', 'Mail-From') ?? header(o, 'Return-Path', 'From')
   )
   const headerFrom = extractAddress(header(o, 'From') ?? header(f, 'From'))
-  const reportedDomain = header(f, 'Reported-Domain', 'DKIM-Domain')
-  const subject = header(o, 'Subject') ?? header(input.topHeaders, 'Subject')
-  const authFailure = header(f, 'Auth-Failure', 'Authentication-Failure')
+  const reportedDomain = clip(header(f, 'Reported-Domain', 'DKIM-Domain'))
+  const subject = clip(header(o, 'Subject') ?? header(input.topHeaders, 'Subject'))
+  const authFailure = clip(header(f, 'Auth-Failure', 'Authentication-Failure'))
   const rowBase = {
     sourceIp,
     arrivalDate,
@@ -144,19 +159,19 @@ function buildRow(input: {
   }
   return {
     id: stableForensicId(rowBase),
-    reportId: header(f, 'Feedback-ID', 'Report-ID'),
-    orgName: input.orgHint ?? extractAddress(header(input.topHeaders, 'From')),
+    reportId: clip(header(f, 'Feedback-ID', 'Report-ID')),
+    orgName: clip(input.orgHint ?? null) ?? extractAddress(header(input.topHeaders, 'From')),
     reportedDomain,
     arrivalDate,
     sourceIp,
     authFailure,
-    deliveryResult: header(f, 'Delivery-Result'),
+    deliveryResult: clip(header(f, 'Delivery-Result')),
     envelopeFrom,
     headerFrom,
     originalRcptTo: extractAddress(header(f, 'Original-Rcpt-To', 'Original-Rcpt-to')),
-    authenticationResults: header(f, 'Authentication-Results'),
+    authenticationResults: clip(header(f, 'Authentication-Results')),
     subject,
-    feedbackType: header(f, 'Feedback-Type')
+    feedbackType: clip(header(f, 'Feedback-Type'))
   }
 }
 

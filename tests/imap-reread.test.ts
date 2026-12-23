@@ -44,6 +44,7 @@ vi.mock('imapflow', async () => {
 import {
   accountKeyFor,
   closeCacheDb,
+  lastFetchAtFor,
   loadCachedReports,
   requestFullReread,
   saveCache,
@@ -83,8 +84,13 @@ function record(overrides: Partial<SerializedRecord> = {}): SerializedRecord {
   }
 }
 
-function report(reportId: string, records: SerializedRecord[]): ReportRow {
+function report(
+  reportId: string,
+  records: SerializedRecord[],
+  overrides: Partial<ReportRow> = {}
+): ReportRow {
   const total = records.reduce((sum, r) => sum + r.count, 0)
+  const passing = records.reduce((sum, r) => sum + (r.passesDmarc ? r.count : 0), 0)
   return {
     reportId,
     orgName: 'Receiver',
@@ -92,12 +98,31 @@ function report(reportId: string, records: SerializedRecord[]): ReportRow {
     dateBegin: '2026-12-01T00:00:00.000Z',
     dateEnd: '2026-12-02T00:00:00.000Z',
     total,
-    passing: total,
-    failing: 0,
-    passRate: 100,
+    passing,
+    failing: total - passing,
+    passRate: total ? Math.round((passing / total) * 1000) / 10 : 0,
     policyP: 'none',
+    ...overrides,
     records
   }
+}
+
+/** A record that fails DMARC `count` times. */
+function failing(count: number, sourceIp = '203.0.113.5'): SerializedRecord {
+  return record({
+    sourceIp,
+    count,
+    dkimResult: 'fail',
+    spfResult: 'fail',
+    dkimRawResult: 'fail',
+    spfRawResult: 'fail',
+    passesDmarc: false
+  })
+}
+
+/** ISO time `days` before now. */
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString()
 }
 
 function reportMail(row: ReportRow): Buffer {
@@ -179,6 +204,36 @@ describe('full re-read of a mailbox', () => {
     expect(searches.at(-1)).toMatchObject({ uid: '6:*' })
   })
 
+  it('keeps the request when the server does not answer the search', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-reread-'))
+    setCacheUserDataForTests(dir)
+    saveCache({
+      accountKey,
+      reports: [report('r1', [record()])],
+      lastUid: 5,
+      uidValidity: 7,
+      lastFailingTotal: 0,
+      knownSourceIps: ['192.0.2.10']
+    })
+    requestFullReread([accountKey])
+    mails.set(5, reportMail(report('r1', [record({ envelopeTo: 'recipient.example' })])))
+    const { ImapFlow } = await import('imapflow')
+    // imapflow answers a rejected or broken SEARCH with `false` instead of throwing.
+    const search = vi
+      .spyOn(ImapFlow.prototype, 'search')
+      .mockResolvedValueOnce(false as unknown as number[])
+
+    await expect(fetchAndAnalyze(settings, () => undefined)).rejects.toThrow(/INBOX/)
+    // Taken for an empty mailbox, the failed search would have ended the re-read.
+    expect(loadCachedReports(accountKey).meta.fullRereadPending).toBe(true)
+    search.mockRestore()
+
+    const result = await fetchAndAnalyze(settings, () => undefined)
+    expect(result.reports.find((r) => r.reportId === 'r1')?.records[0].envelopeTo).toBe(
+      'recipient.example'
+    )
+  })
+
   it('keeps the request when the mailbox cannot be read', async () => {
     dir = mkdtempSync(join(tmpdir(), 'dmarc-reread-'))
     setCacheUserDataForTests(dir)
@@ -202,5 +257,91 @@ describe('full re-read of a mailbox', () => {
     )
     expect(loadCachedReports(accountKey).meta.fullRereadPending).toBe(true)
     search.mockRestore()
+  })
+})
+
+describe('time of the last fetch', () => {
+  let dir = ''
+  afterEach(() => {
+    closeCacheDb()
+    setCacheUserDataForTests(null)
+    rmSync(dir, { recursive: true, force: true })
+    mails.clear()
+  })
+
+  it('moves on when a fetch finds no new mail', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-fetch-'))
+    setCacheUserDataForTests(dir)
+    saveCache({
+      accountKey,
+      reports: [report('r1', [record()])],
+      lastUid: 5,
+      uidValidity: 7,
+      lastFailingTotal: 0,
+      knownSourceIps: ['192.0.2.10']
+    })
+    const before = Date.parse(lastFetchAtFor(accountKey)!)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+
+    await fetchAndAnalyze(settings, () => undefined)
+
+    expect(Date.parse(lastFetchAtFor(accountKey)!)).toBeGreaterThan(before)
+    expect(loadCachedReports(accountKey).reports).toHaveLength(1)
+  })
+})
+
+describe('failures a fetch brings in', () => {
+  let dir: string | null = null
+
+  afterEach(() => {
+    closeCacheDb()
+    setCacheUserDataForTests(null)
+    if (dir) rmSync(dir, { recursive: true, force: true })
+    dir = null
+    mails.clear()
+    searches.length = 0
+  })
+
+  it('counts the failures of new reports, whatever the total in the cache did', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-fetch-'))
+    setCacheUserDataForTests(dir)
+    const window = { dateBegin: daysAgo(2), dateEnd: daysAgo(1) }
+    saveCache({
+      accountKey,
+      reports: [report('known', [record(), failing(40)], window)],
+      lastUid: 5,
+      uidValidity: 7,
+      lastFailingTotal: 40,
+      knownSourceIps: ['192.0.2.10', '203.0.113.5']
+    })
+    // The same report arrives twice (two rua addresses), next to one read before.
+    mails.set(6, reportMail(report('new', [record(), failing(5)], window)))
+    mails.set(7, reportMail(report('new', [record(), failing(5)], window)))
+    mails.set(8, reportMail(report('known', [record(), failing(40)], window)))
+
+    const result = await fetchAndAnalyze(settings, () => undefined)
+
+    expect(result.newReports).toBe(1)
+    expect(result.newFailing).toBe(5)
+    expect(result.aggregate.failing).toBe(45)
+  })
+
+  it('leaves out reports that are past the retention and deleted right away', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-fetch-'))
+    setCacheUserDataForTests(dir)
+    mails.set(
+      1,
+      reportMail(
+        report('expired', [failing(70)], { dateBegin: daysAgo(401), dateEnd: daysAgo(400) })
+      )
+    )
+    mails.set(
+      2,
+      reportMail(report('recent', [failing(3)], { dateBegin: daysAgo(2), dateEnd: daysAgo(1) }))
+    )
+
+    const result = await fetchAndAnalyze(settings, () => undefined, { retentionDays: 90 })
+
+    expect(result.newFailing).toBe(3)
   })
 })

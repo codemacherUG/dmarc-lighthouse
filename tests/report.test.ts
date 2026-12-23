@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { looksLikePdf, chromeCandidates, groupReportsByDomain } from '../src/main/pdf-report'
+import {
+  looksLikePdf,
+  chromeCandidates,
+  groupReportsByDomain,
+  reportsInPeriod
+} from '../src/main/pdf-report'
 import { analyzeFromReports } from '../src/shared/analyze'
 import { buildFindings, buildManagementReportHtml } from '../src/shared/report-html'
 import {
   isMonthlyReportDue,
   monthLabel,
+  monthlyReportDeadline,
   monthlyReportFilename,
+  monthlyReportReadyAt,
   periodForReports,
-  previousMonthRange
+  previousMonthRange,
+  retentionForMonthlyReport
 } from '../src/shared/report-period'
 import type { AnalyzeResult, ReportRow, SerializedRecord } from '../src/shared/types'
 
@@ -82,21 +90,106 @@ describe('periodForReports', () => {
   })
 })
 
+describe('retentionForMonthlyReport', () => {
+  const on = (lastRun: Date | null): { enabled: boolean; lastRun: string | null } => ({
+    enabled: true,
+    lastRun: lastRun?.toISOString() ?? null
+  })
+
+  it('keeps the month that is still to be reported', () => {
+    const now = new Date(2026, 7, 6, 12)
+    // 30 days back is 7 July; the PDF for July needs the 1st.
+    const days = retentionForMonthlyReport(30, on(new Date(2026, 6, 5)), now)
+    expect(now.getTime() - days * 86_400_000).toBeLessThanOrEqual(new Date(2026, 6, 1).getTime())
+    // Once it is written, the running month is what the next PDF needs.
+    expect(retentionForMonthlyReport(30, on(new Date(2026, 7, 5)), now)).toBe(30)
+    expect(retentionForMonthlyReport(1, on(new Date(2026, 7, 5)), now)).toBe(6)
+  })
+
+  it('leaves the setting alone without the monthly PDF or without a limit', () => {
+    expect(retentionForMonthlyReport(7, { enabled: false, lastRun: null })).toBe(7)
+    expect(retentionForMonthlyReport(0, on(null))).toBe(0)
+  })
+})
+
 describe('isMonthlyReportDue', () => {
   const now = new Date(2026, 7, 13)
 
   it('is due without a previous run', () => {
     expect(isMonthlyReportDue(null, now)).toBe(true)
     expect(isMonthlyReportDue('not-a-date', now)).toBe(true)
+    // A freshly enabled schedule delivers at once, even on the 1st.
+    expect(isMonthlyReportDue(null, new Date(2026, 7, 1, 0, 30))).toBe(true)
   })
 
   it('is due when the last run predates the finished month', () => {
-    expect(isMonthlyReportDue(new Date(2026, 6, 2).toISOString(), now)).toBe(true)
+    expect(isMonthlyReportDue(new Date(2026, 6, 6).toISOString(), now)).toBe(true)
   })
 
-  it('is not due again in the same month', () => {
-    expect(isMonthlyReportDue(new Date(2026, 7, 1, 6).toISOString(), now)).toBe(false)
+  it('waits for the reports of the last days of the month', () => {
+    const lastRun = new Date(2026, 6, 6).toISOString()
+    // Reports for 31 July arrive on 1 or 2 August.
+    expect(isMonthlyReportDue(lastRun, new Date(2026, 7, 1, 0, 30))).toBe(false)
+    expect(isMonthlyReportDue(lastRun, new Date(2026, 7, 3, 23))).toBe(false)
+    expect(isMonthlyReportDue(lastRun, new Date(2026, 7, 4, 0, 30))).toBe(true)
+  })
+
+  it('writes a report again that was made before the month was complete', () => {
+    const early = new Date(2026, 7, 1, 6).toISOString()
+    expect(isMonthlyReportDue(early, new Date(2026, 7, 2))).toBe(false)
+    expect(isMonthlyReportDue(early, now)).toBe(true)
+  })
+
+  it('is not due again once the complete month was reported', () => {
+    expect(isMonthlyReportDue(new Date(2026, 7, 4, 6).toISOString(), now)).toBe(false)
     expect(isMonthlyReportDue(new Date(2026, 7, 12).toISOString(), now)).toBe(false)
+    // Not before the following month is complete either.
+    expect(isMonthlyReportDue(new Date(2026, 7, 4, 6).toISOString(), new Date(2026, 8, 2))).toBe(
+      false
+    )
+  })
+
+  it('reports with the data at hand after a week', () => {
+    const period = previousMonthRange(now)
+    expect(monthlyReportDeadline(period) - monthlyReportReadyAt(period)).toBe(4 * 86_400_000)
+    expect(new Date(monthlyReportReadyAt(period)).getDate()).toBe(4)
+  })
+})
+
+describe('reportsInPeriod', () => {
+  const july = previousMonthRange(new Date(2026, 7, 13))
+  const august = previousMonthRange(new Date(2026, 8, 13))
+  const at = (y: number, m: number, d: number, h = 0): string => new Date(y, m, d, h).toISOString()
+
+  it('counts a report on the turn of the month in one month only', () => {
+    const lastDay = report({
+      reportId: 'last-day',
+      dateBegin: at(2026, 6, 31),
+      dateEnd: at(2026, 7, 1)
+    })
+    // A window in another time zone reaches a few hours into the next month.
+    const straddling = report({
+      reportId: 'straddling',
+      dateBegin: at(2026, 6, 31, 5),
+      dateEnd: at(2026, 7, 1, 5)
+    })
+    const firstDay = report({
+      reportId: 'first-day',
+      dateBegin: at(2026, 7, 1),
+      dateEnd: at(2026, 7, 2)
+    })
+    const rows = [lastDay, straddling, firstDay]
+
+    expect(reportsInPeriod(rows, july).map((r) => r.reportId)).toEqual(['last-day', 'straddling'])
+    expect(reportsInPeriod(rows, august).map((r) => r.reportId)).toEqual(['first-day'])
+  })
+
+  it('skips reports without a usable date', () => {
+    const rows = [
+      report({ dateBegin: 'x', dateEnd: 'y' }),
+      report({ dateBegin: '', dateEnd: at(2026, 6, 10) })
+    ]
+    expect(reportsInPeriod(rows, july)).toHaveLength(1)
   })
 })
 
