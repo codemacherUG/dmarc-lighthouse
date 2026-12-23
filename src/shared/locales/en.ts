@@ -69,6 +69,8 @@ export const en = {
   'rollout.verdict.ready': 'Ready for {stage}',
   'rollout.verdict.readyBody':
     'The data supports this step. Publish the record, then watch the reports for the next two weeks.',
+  'rollout.verdict.readyRelayBody':
+    'The data supports the step. First clarify with the recipients listed below whether mail still arrives there despite the DMARC fail on the internal path. Then publish the record and watch the reports of the next two weeks.',
   'rollout.verdict.blocked': 'Not ready for {stage} yet',
   'rollout.verdict.blockedBody':
     'Clear the open items first, otherwise legitimate senders lose their delivery.',
@@ -78,11 +80,14 @@ export const en = {
   'rollout.metric.messages': 'Messages',
   'rollout.metric.healthRate': 'Health rate',
   'rollout.metric.riskRate': 'Risky share',
+  'rollout.metric.relay': 'Recipient relay',
   'rollout.metric.spoof': 'No auth',
   'rollout.metric.days': 'Days of data',
   'rollout.metric.orgs': 'Reporters',
   'rollout.metricHint.riskRate':
     'Share of delivered fails from senders that look legitimate (forwarding, third party, configuration). A stricter policy loses this mail.',
+  'rollout.metricHint.relay':
+    'Share of delivered fails on a second, internal path at the recipient, after the mail arrived there directly with a DMARC pass. Not part of the risk share, because it cannot be fixed in the DNS of the domain.',
   'rollout.metricHint.spoof':
     'Delivered fails without any authentication — a stricter policy is meant to stop these.',
   'rollout.blockers': 'Open items',
@@ -97,6 +102,10 @@ export const en = {
   'rollout.blocker.dkimMissing': 'At least one DKIM selector from the reports is missing in DNS.',
   'rollout.sources': 'Fix these senders first',
   'rollout.sourceMeta': '{count} msgs · From {from}',
+  'rollout.relay.title': 'Clarify with these recipients first',
+  'rollout.relay.body':
+    '{count} messages ({rate}%) arrived at these recipients directly with a DMARC pass and then failed on an internal path, for example through a security filter. This is not part of the risk share and does not hold up the step. Whether such mail still arrives under a stricter policy can only be seen at the recipient, e.g. in the headers of a mail received there.',
+  'rollout.relay.recipientMeta': '{count} msgs',
   'rollout.whatIf.title': 'What-if simulator',
   'rollout.whatIf.hint':
     'Estimates which currently delivered legitimate messages would be affected by stricter rules.',
@@ -270,6 +279,15 @@ export const en = {
   'import.targetLocal': 'Local import store (shared)',
   'import.targetCancel': 'Cancel',
   'import.targetConfirm': 'Import',
+  'reread.title': 'Read reports again?',
+  'reread.body':
+    'This version evaluates the recipient domain that some receivers (e.g. Microsoft) name in their reports. Reports stored so far lack it. Lighthouse can read the report mails from the mailbox again once. Stored reports and settings are kept; depending on the mailbox this takes a few minutes.',
+  'reread.bodyOthers':
+    'The active account is read right away, the other accounts with their next fetch.',
+  'reread.accept': 'Read again now',
+  'reread.decline': 'Do not read again',
+  'reread.later': 'Decide later',
+  'reread.queued': 'The reports will be read again with the next fetch.',
   'filter.range': 'Date range',
   'filter.rangeAll': 'All time',
   'filter.range7': 'Last 7 days',
@@ -300,7 +318,7 @@ export const en = {
   'filter.removeChip': 'Remove filter',
   'filter.hideMailboxNoise': 'Hide mail noise',
   'filter.hideMailboxNoiseHint':
-    'Hides forwarding and report-echo from Gmail, Outlook, Yahoo and iCloud (mailbox IP with the DMARC-pass pattern or confirmed forwarding, e.g. ARC pass) and configured recipient-side email-security gateways (PTR domain). Real senders stay visible.',
+    'Hides forwarding and report-echo from Gmail, Outlook, Yahoo and iCloud (mailbox IP with the DMARC-pass pattern, confirmed forwarding, e.g. ARC pass, or a detected recipient relay) and configured recipient-side email-security gateways (PTR domain). Real senders stay visible.',
   'filter.hideMailboxNoiseHintLabel': 'What is mail noise?',
   'filter.reset': 'Reset',
   'filter.resetTitle': 'Reset all filters',
@@ -564,7 +582,7 @@ export const en = {
   'settings.mailboxNoiseApple': 'iCloud',
   'settings.mailboxNoiseOther': 'Other mailbox providers (Zoho, Proton, GMX, …)',
   'settings.mailboxNoiseHint':
-    'On their IPs: SPF fail, DKIM pass, DMARC pass, or a receiver-confirmed forwarding failure (e.g. local_policy with ARC pass). Applies only when “Hide mail noise” is on.',
+    'On their IPs: SPF fail, DKIM pass, DMARC pass, a receiver-confirmed forwarding failure (e.g. local_policy with ARC pass), or a recipient relay (the report shows the same recipient domain also got the mail directly with a DMARC pass). Applies only when “Hide mail noise” is on.',
   'settings.scannerNoisePlaceholder': 'cloud-sec-av.com',
   'settings.scannerNoiseHint':
     'PTR domains or individual IPs of recipient-side email-security gateways and scanners: omitted from problem sources, and hidden from KPIs when “Hide mail noise” is on. One domain or IP per line. Optional /regex/i. Empty = none. Defaults: Check Point Harmony, INKY, Proofpoint, Cloudflare, and Perception Point. Add from the IP list via right-click.',
@@ -797,6 +815,7 @@ export const en = {
   'problems.cat.ownSender': 'SPF network · DMARC fail',
   'problems.cat.misaligned': 'Auth pass · not aligned',
   'problems.cat.unauthenticated': 'No auth',
+  'problems.cat.recipientRelay': 'Recipient relay',
   'problems.catHint.forwarder':
     'The report states a possible forwarding reason (forwarded, mailing_list, trusted_forwarder). Verify that an expected forwarding path exists for this domain.',
   'problems.catHint.thirdParty':
@@ -809,6 +828,11 @@ export const en = {
     'The receiver reports at least one successful SPF or DKIM authentication, but not for a domain aligned with the visible From domain. Align the return-path or DKIM signing domain.',
   'problems.catHint.unauthenticated':
     'Neither DKIM nor SPF provides a reliably authenticated domain. This may be spoofing, an unwanted client, or a configuration error and requires investigation.',
+  'problems.catHint.recipientRelay':
+    'The report shows that the same recipient domain also received mail from this From domain directly, with a DMARC pass. This failure comes from an IP of the mailbox provider, with the envelope sender unchanged and no foreign DKIM signature. That matches a security filter at the recipient that hands the mail in a second time. Not fixable in the sender’s DNS.',
+  'problems.recipients': 'To: {list}',
+  'problems.recipientsHint':
+    'Recipient domains from the report (envelope_to), with message counts:',
   'problems.diagnoseHint': 'Why did this fail?',
   'problems.ignore': 'Hide as false positive',
   'problems.ignoreConfirm':
@@ -828,6 +852,7 @@ export const en = {
   'diagnosis.verdict.possiblyLegit': 'Origin and approval unclear',
   'diagnosis.verdict.suspicious': 'No SPF/DKIM authorization visible',
   'diagnosis.verdict.forwarded': 'Possible forwarding',
+  'diagnosis.verdict.recipientRelay': 'Relay at the recipient',
   'diagnosis.verdictHint.likelyLegit':
     'The IP matches a loaded SPF network, and the infrastructure was associated with a known service. These are technical indicators, not proof that this message, account, or client was approved to send. Verify the service, tenant/account, client, and purpose.',
   'diagnosis.verdictHint.possiblyLegit':
@@ -836,7 +861,10 @@ export const en = {
     'No reliable SPF or DKIM authorization is visible for the From domain. This is consistent with spoofing, but may also result from an unwanted account/client or a configuration error. Investigate the source and credentials.',
   'diagnosis.verdictHint.forwarded':
     'The receiver report states a forwarding reason (e.g. mailing list or trusted_forwarder). This may explain the authentication mismatch but does not prove the forwarding was expected. Verify the route and recipient.',
+  'diagnosis.verdictHint.recipientRelay':
+    'In the same report, the same recipient domain received mail from this From domain from another IP with a DMARC pass. The messages counted here come from an IP of the mailbox provider, with the envelope sender unchanged and no foreign DKIM signature. That points to a second check inside the recipient’s infrastructure, for example a security filter that changes the mail and hands it back. This proves the direct delivery, not how the recipient treats the second check.',
   'diagnosis.section.sender': 'Technical association',
+  'diagnosis.section.recipients': 'Recipients from the report',
   'diagnosis.section.auth': 'SPF & DKIM',
   'diagnosis.section.recommendation': 'Recommendation',
   'diagnosis.senderNone': 'Could not be identified from PTR/ASN.',
@@ -872,6 +900,8 @@ export const en = {
     'Do not add the service to SPF prematurely. First verify the service, account/client, and approval for {domain}; configure SPF or DKIM only after approval.',
   'diagnosis.action.reviewForwarder':
     'Verify that an expected forwarding route or mailing list exists. Without a confirmed route, continue investigating the source.',
+  'diagnosis.action.clarifyWithRecipient':
+    'No DNS change is needed for {domain}. Before a stricter DMARC policy, ask the listed recipients whether mail on this internal route is delivered despite the DMARC fail, for example from the headers of a mail received there.',
   'diagnosis.action.investigateSpoof':
     'Investigate the source, account/client, and sign-in logs for {domain}. If not approved, block access and treat it as potential abuse.',
   'diagnosis.action.reviewAuthResults':
@@ -1239,6 +1269,8 @@ export const en = {
     'Third-party services without alignment: {count} (e.g. {ip}) — add SPF/DKIM at the provider.',
   'pdf.finding.broken':
     'Own sources with broken authentication: {count} — check the signature or the alignment.',
+  'pdf.finding.recipientRelay':
+    'Recipient relays: {count} delivered failures come from a second check at the recipient ({recipients}) — not fixable in DNS, clarify with the recipient before a stricter policy.',
   'pdf.finding.policyNone':
     'Still monitoring (p=none): {domains} — the next rollout step is possible.',
   'pdf.finding.policyEnforced': 'Domains enforcing quarantine or reject: {count}.',

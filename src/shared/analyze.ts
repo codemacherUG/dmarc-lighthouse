@@ -16,6 +16,7 @@ import type {
   NamedBucket,
   NewSendingSourceGroup,
   ProblemSourceRow,
+  RecipientCount,
   ReportRow,
   SerializedRecord,
   TlsRptReportRow,
@@ -114,9 +115,17 @@ export function isScannerNoiseIpInfo(
   return matchesScannerNoise(info.ip, info.ptr, matchers)
 }
 
+/** Delivered failure on a relay hop inside the recipient's own infrastructure. */
+function isDeliveredRecipientRelay(rec: SerializedRecord): boolean {
+  if (!rec.recipientRelay || rec.passesDmarc) return false
+  const disposition = (rec.disposition ?? 'none').toLowerCase()
+  return disposition !== 'reject' && disposition !== 'quarantine'
+}
+
 /**
  * Mailbox-provider hop / report-echo noise: either SPF fails while DKIM keeps DMARC
- * passing, or the receiver explicitly accepts a forwarding failure (e.g. ARC pass).
+ * passing, the receiver explicitly accepts a forwarding failure (e.g. ARC pass), or the
+ * failure was measured on a recipient-side relay hop after a passing direct delivery.
  * Configured recipient-scanner hops are noise for every delivered auth outcome;
  * reject/quarantine remains visible as enforcement. Uses well-known mailbox prefixes
  * when enrichment is missing.
@@ -134,7 +143,11 @@ export function isMailboxNoiseRecord(
   const isMailboxIp =
     mailboxIps?.has(rec.sourceIp) || isLikelyMailboxIp(rec.sourceIp, mailboxProviders)
   if (!isMailboxIp) return false
-  return isMailboxNoiseAuthPattern(rec) || isMailboxForwardingOverride(rec)
+  return (
+    isMailboxNoiseAuthPattern(rec) ||
+    isMailboxForwardingOverride(rec) ||
+    isDeliveredRecipientRelay(rec)
+  )
 }
 
 /** Remove source IPs represented exclusively by mailbox- or scanner-noise records. */
@@ -229,7 +242,8 @@ function toNamedBuckets(
 /**
  * Why a delivered message failed DMARC. `dkimResult` / `spfResult` are the
  * *aligned* results from policy_evaluated, so a failing record failed both;
- * the auth-result domains tell us which of these four situations it is.
+ * the auth-result domains tell us which of these situations it is. Forwarding and
+ * recipient-side relays are decided first: there the sender's setup is not the cause.
  */
 export function categorizeFailure(rec: SerializedRecord, policyDomain?: string): FailCategory {
   if (
@@ -239,6 +253,7 @@ export function categorizeFailure(rec: SerializedRecord, policyDomain?: string):
   ) {
     return 'forwarder'
   }
+  if (rec.recipientRelay) return 'recipientRelay'
 
   const from = rec.headerFrom || policyDomain || null
   const dkimDomain = rec.dkimDomain?.trim() || null
@@ -277,6 +292,30 @@ function addCategoryCounts(
   return target
 }
 
+/** Recipient domains shown per problem source; the rest only adds noise. */
+const MAX_PROBLEM_RECIPIENTS = 8
+
+function addRecipient(target: Map<string, number>, domain: string, count: number): void {
+  target.set(domain, (target.get(domain) ?? 0) + count)
+}
+
+function topRecipients(counts: Map<string, number>): RecipientCount[] {
+  return [...counts.entries()]
+    .map(([domain, count]) => ({ domain, count }))
+    .sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain))
+    .slice(0, MAX_PROBLEM_RECIPIENTS)
+}
+
+/** Recipient domains of delivered failures, by message count (empty when not reported). */
+export function summarizeRecipients(records: readonly SerializedRecord[]): RecipientCount[] {
+  const counts = new Map<string, number>()
+  for (const rec of records) {
+    const to = (rec.envelopeTo ?? '').trim().toLowerCase()
+    if (to) addRecipient(counts, to, rec.count || 0)
+  }
+  return topRecipients(counts)
+}
+
 /**
  * IPs with unhealthy DMARC outcomes for rollout review
  * (delivered auth-fails; reject/quarantine / local_policy excluded).
@@ -291,6 +330,7 @@ export function buildProblemSources(reports: ReportRow[], limit = 200): ProblemS
     spfAuthPass: number
     dkimAuthPass: number
     categories: FailCategoryCounts
+    recipients: Map<string, number>
   }
   const map = new Map<string, Acc>()
 
@@ -309,7 +349,8 @@ export function buildProblemSources(reports: ReportRow[], limit = 200): ProblemS
         dkimFail: 0,
         spfAuthPass: 0,
         dkimAuthPass: 0,
-        categories: {} as FailCategoryCounts
+        categories: {} as FailCategoryCounts,
+        recipients: new Map<string, number>()
       }
       cur.count += n
       if ((rec.spfResult ?? '').toLowerCase() !== 'pass') cur.spfFail += n
@@ -318,6 +359,8 @@ export function buildProblemSources(reports: ReportRow[], limit = 200): ProblemS
       if ((rec.dkimRawResult ?? '').toLowerCase() === 'pass') cur.dkimAuthPass += n
       const category = categorizeFailure(rec, report.domain)
       cur.categories[category] = (cur.categories[category] ?? 0) + n
+      const to = (rec.envelopeTo ?? '').trim().toLowerCase()
+      if (to) addRecipient(cur.recipients, to, n)
       map.set(key, cur)
     }
   }
@@ -333,7 +376,8 @@ export function buildProblemSources(reports: ReportRow[], limit = 200): ProblemS
         ...(v.dkimAuthPass ? { dkimAuthPass: v.dkimAuthPass } : {}),
         headerFrom: v.headerFrom,
         categories: v.categories,
-        category: topCategory(v.categories)
+        category: topCategory(v.categories),
+        ...(v.recipients.size ? { recipients: topRecipients(v.recipients) } : {})
       }
     })
     .sort((a, b) => b.count - a.count)
@@ -370,7 +414,10 @@ export function groupProblemSources(
     ips: string[]
     topCount: number
     categories: FailCategoryCounts
+    recipients: Map<string, number>
   }
+  const recipientsOf = (row: ProblemSourceRow): Map<string, number> =>
+    new Map((row.recipients ?? []).map((r) => [r.domain, r.count]))
   const map = new Map<string, Acc>()
   for (const row of rows) {
     const net = problemSourceNetworkKey(infoFor(row.sourceIp))
@@ -387,7 +434,8 @@ export function groupProblemSources(
         headerFrom: row.headerFrom,
         ips: [row.sourceIp],
         topCount: row.count,
-        categories: addCategoryCounts({}, row.categories ?? {})
+        categories: addCategoryCounts({}, row.categories ?? {}),
+        recipients: recipientsOf(row)
       })
       continue
     }
@@ -398,6 +446,7 @@ export function groupProblemSources(
     cur.dkimAuthPass += row.dkimAuthPass ?? 0
     cur.ips.push(row.sourceIp)
     addCategoryCounts(cur.categories, row.categories ?? {})
+    for (const r of row.recipients ?? []) addRecipient(cur.recipients, r.domain, r.count)
     if (row.count > cur.topCount) {
       cur.sourceIp = row.sourceIp
       cur.topCount = row.count
@@ -416,6 +465,7 @@ export function groupProblemSources(
         headerFrom: v.headerFrom,
         categories: v.categories,
         category: topCategory(v.categories),
+        ...(v.recipients.size ? { recipients: topRecipients(v.recipients) } : {}),
         ...(extraIps.length ? { extraIps } : {})
       }
     })

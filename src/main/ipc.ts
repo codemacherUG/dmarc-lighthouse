@@ -22,16 +22,20 @@ import {
   LOCAL_IMPORT_ACCOUNT_KEY,
   acknowledgePendingSourceIps,
   accountKeyFor,
+  accountKeysWithReports,
   clearCache,
+  closeRereadOffer,
   deleteSendingService,
   getDnsHealthCache,
   getDnsHistory,
   getDomainDkimSelectors,
+  isRereadOfferOpen,
   listAllDomainDkimSelectors,
   listSendingServices,
   pruneExpiredReports,
   recordDnsHistory,
   recordTransportHistory,
+  requestFullReread,
   resetKnownSourceIps,
   saveDomainDkimSelectors as persistDomainDkimSelectors,
   upsertDnsHealthCache,
@@ -85,6 +89,11 @@ interface RegisterIpcHooks {
   getMainWindow: () => BrowserWindow | null
   updateTray: () => void
   openThirdPartyNoticesWindow: () => Promise<{ ok: boolean; message: string }>
+}
+
+/** Cache keys of the configured mailboxes (file imports cannot be read again). */
+function mailboxCacheKeys(): string[] {
+  return allAccountsCacheKeys().filter((key) => key !== LOCAL_IMPORT_ACCOUNT_KEY)
 }
 
 export function registerIpc(hooks: RegisterIpcHooks): void {
@@ -338,6 +347,20 @@ export function registerIpc(hooks: RegisterIpcHooks): void {
     }
     clearCache(accountKeyFor(account.user, account.host, account.mailbox))
     return { ok: true, message: t('main.cacheCleared') }
+  })
+
+  // One-time offer after an upgrade: read the mailboxes again so cached reports get the
+  // fields this version adds. Only accounts with cached reports are worth asking about.
+  ipcMain.handle('cache:rereadOffer', () => {
+    if (!isRereadOfferOpen()) return false
+    if (accountKeysWithReports(mailboxCacheKeys()).length > 0) return true
+    closeRereadOffer()
+    return false
+  })
+
+  ipcMain.handle('cache:answerRereadOffer', (_event, accept: unknown) => {
+    if (accept === true) requestFullReread(accountKeysWithReports(mailboxCacheKeys()))
+    closeRereadOffer()
   })
 
   ipcMain.handle('cache:resetKnownSources', (_event, accountId?: string | null) => {

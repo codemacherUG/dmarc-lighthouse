@@ -1,14 +1,15 @@
 import {
   DmarcParseError,
   decompressReport,
+  extractReportXml,
   parseDmarcXml,
-  parseReportEmail,
   recordPassesDmarc,
   summarize,
   type DmarcReport
 } from '@koduhai/dmarc-parser'
 import { analyzeFromReports } from '../shared/analyze'
 import { isRelaxedAligned } from '../shared/domain'
+import { markRecipientRelays } from '../shared/recipient-relay'
 import type {
   AnalyzeResult,
   ForensicReportRow,
@@ -26,9 +27,42 @@ function toIso(date: Date | null | undefined): string | null {
   return date.toISOString()
 }
 
-function serializeReport(report: DmarcReport): ReportRow {
+/** Aggregate report plus the per-record `<envelope_to>` the parser library drops. */
+interface ParsedAggregate {
+  report: DmarcReport
+  /** One entry per record in document order; empty when it could not be matched up. */
+  envelopeTo: Array<string | null>
+}
+
+/**
+ * Recipient domain (`<envelope_to>`) of each `<record>`, in document order. Read from the
+ * XML text because `@koduhai/dmarc-parser` does not expose the field.
+ */
+export function extractEnvelopeTo(xml: string): Array<string | null> {
+  const out: Array<string | null> = []
+  const body = xml.replace(/<!--[\s\S]*?-->/g, '')
+  for (const record of body.matchAll(/<record(?:\s[^>]*)?>([\s\S]*?)<\/record\s*>/g)) {
+    const raw = /<envelope_to(?:\s[^>]*)?>([\s\S]*?)<\/envelope_to\s*>/.exec(record[1] ?? '')?.[1]
+    const domain = (raw ?? '')
+      .replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1')
+      .trim()
+      .toLowerCase()
+      .replace(/\.$/, '')
+    out.push(domain.length <= 253 && /^[a-z0-9._-]+$/.test(domain) ? domain : null)
+  }
+  return out
+}
+
+function parseAggregateXml(xml: string): ParsedAggregate {
+  const report = parseDmarcXml(xml)
+  const envelopeTo = extractEnvelopeTo(xml)
+  // A count mismatch means the text scan and the parser disagree on the records: drop it.
+  return { report, envelopeTo: envelopeTo.length === report.records.length ? envelopeTo : [] }
+}
+
+function serializeReport({ report, envelopeTo }: ParsedAggregate): ReportRow {
   const summary = summarize(report)
-  const records: SerializedRecord[] = report.records.map((rec) => {
+  const records: SerializedRecord[] = report.records.map((rec, index) => {
     const targetDomain = rec.headerFrom || report.meta.domain
     const dkimAuth = rec.dkimAuth ?? []
     const alignedDkimAuth = dkimAuth.filter(
@@ -66,6 +100,7 @@ function serializeReport(report: DmarcReport): ReportRow {
       ],
       spfRawResult: rec.spfAuth?.[0]?.result ?? null,
       dkimRawResult: primaryDkim?.result ?? null,
+      ...(envelopeTo[index] ? { envelopeTo: envelopeTo[index] } : {}),
       passesDmarc: recordPassesDmarc(rec),
       reasons: (rec.reasons ?? []).map((r) => ({ type: r.type, comment: r.comment }))
     }
@@ -82,14 +117,14 @@ function serializeReport(report: DmarcReport): ReportRow {
     failing: summary.failing,
     passRate: summary.passRate,
     policyP: report.meta.policyP,
-    records
+    records: markRecipientRelays(records, report.meta.domain)
   }
 }
 
 export { analyzeFromReports, applyDashboardFilter, buildDashboard } from '../shared/analyze'
 
 type ParsedMime =
-  { kind: 'aggregate'; report: DmarcReport } | { kind: 'forensic'; report: ForensicReportRow }
+  { kind: 'aggregate'; report: ParsedAggregate } | { kind: 'forensic'; report: ForensicReportRow }
 
 async function parseMimeBuffer(source: Buffer): Promise<ParsedMime> {
   if (isLikelyForensicMime(source)) {
@@ -100,7 +135,7 @@ async function parseMimeBuffer(source: Buffer): Promise<ParsedMime> {
     }
   }
   try {
-    const report = await parseReportEmail(source)
+    const report = parseAggregateXml(await extractReportXml(source))
     return { kind: 'aggregate', report }
   } catch (aggErr) {
     try {
@@ -181,7 +216,7 @@ export async function parseMimeSources(
 export async function parseLocalBuffers(
   files: Array<{ name: string; data: Buffer }>
 ): Promise<AnalyzeResult> {
-  const reports: DmarcReport[] = []
+  const reports: ParsedAggregate[] = []
   const forensicReports: ForensicReportRow[] = []
   const tlsRptReports: TlsRptReportRow[] = []
   const errors: string[] = []
@@ -229,24 +264,24 @@ async function parseLocalBuffer(name: string, data: Buffer): Promise<ParsedMime>
   }
   if (lower.endsWith('.gz') || lower.endsWith('.zip')) {
     const xml = decompressReport(name, new Uint8Array(data))
-    return { kind: 'aggregate', report: parseDmarcXml(xml) }
+    return { kind: 'aggregate', report: parseAggregateXml(xml) }
   }
   if (lower.endsWith('.xml')) {
-    return { kind: 'aggregate', report: parseDmarcXml(data.toString('utf8')) }
+    return { kind: 'aggregate', report: parseAggregateXml(data.toString('utf8')) }
   }
   // Heuristic for extension-less payloads.
   const head = data.subarray(0, Math.min(data.length, 256))
   if (head[0] === 0x1f && head[1] === 0x8b) {
     const xml = decompressReport(`${name}.gz`, new Uint8Array(data))
-    return { kind: 'aggregate', report: parseDmarcXml(xml) }
+    return { kind: 'aggregate', report: parseAggregateXml(xml) }
   }
   if (head[0] === 0x50 && head[1] === 0x4b) {
     const xml = decompressReport(`${name}.zip`, new Uint8Array(data))
-    return { kind: 'aggregate', report: parseDmarcXml(xml) }
+    return { kind: 'aggregate', report: parseAggregateXml(xml) }
   }
   const asText = data.toString('utf8', 0, Math.min(data.length, 512)).toLowerCase()
   if (asText.includes('content-type:') || asText.includes('mime-version:')) {
     return parseMimeBuffer(data)
   }
-  return { kind: 'aggregate', report: parseDmarcXml(data.toString('utf8')) }
+  return { kind: 'aggregate', report: parseAggregateXml(data.toString('utf8')) }
 }

@@ -1,4 +1,4 @@
-import { categorizeFailure, isHealthyDmarcOutcome } from './analyze'
+import { categorizeFailure, isHealthyDmarcOutcome, summarizeRecipients } from './analyze'
 import { isRelaxedAligned, normalizeHost, organizationalDomain } from './domain'
 import {
   buildDmarcRecord,
@@ -15,6 +15,7 @@ import type {
   DnsCheckResult,
   FailCategory,
   FailCategoryCounts,
+  RecipientCount,
   ReportRow,
   SerializedRecord
 } from './types'
@@ -71,6 +72,12 @@ interface RolloutMetrics {
   riskRate: number
   /** Delivered fails without any authenticated domain — a stricter policy should stop these. */
   spoof: number
+  /**
+   * Delivered fails on a relay hop inside a recipient's own infrastructure. Not a risk the
+   * domain can fix and not counted in `risk`; to be clarified with the recipients.
+   */
+  relay: number
+  relayRate: number
   riskByCategory: FailCategoryCounts
   riskSourceCount: number
   daysObserved: number
@@ -150,6 +157,8 @@ export interface RolloutStep {
 
 export interface RolloutAssessment {
   metrics: RolloutMetrics
+  /** Recipient domains behind `metrics.relay`, by message count. */
+  relayRecipients: RecipientCount[]
   current: RolloutCurrentPolicy
   currentStage: RolloutStageId | null
   nextStage: RolloutStageId | null
@@ -209,11 +218,27 @@ function dayDiff(from: string | null, to: string | null): number {
   return Math.round((end - start) / 86_400_000)
 }
 
+/**
+ * Delivered fail from a sender that looks legitimate and whose setup is the cause: the mail
+ * a stricter policy would lose. Spoofing is what the policy should stop, and a recipient-side
+ * relay fails after a passing direct delivery, which no change at the domain can fix.
+ */
+function isRolloutRisk(rec: SerializedRecord, policyDomain: string): boolean {
+  if (isHealthyDmarcOutcome(rec)) return false
+  const category = categorizeFailure(rec, policyDomain)
+  return category !== 'unauthenticated' && category !== 'recipientRelay'
+}
+
 function collectMetrics(
   domain: string,
   reports: ReportRow[],
   windowDays: number
-): { metrics: RolloutMetrics; riskSources: RolloutRiskSource[]; whatIf: RolloutWhatIfScenario[] } {
+): {
+  metrics: RolloutMetrics
+  riskSources: RolloutRiskSource[]
+  relayRecipients: RecipientCount[]
+  whatIf: RolloutWhatIfScenario[]
+} {
   type SourceAcc = {
     count: number
     categories: FailCategoryCounts
@@ -226,6 +251,8 @@ function collectMetrics(
   let healthy = 0
   let risk = 0
   let spoof = 0
+  let relay = 0
+  const relayRecords: SerializedRecord[] = []
   let firstSeen: string | null = null
   let lastSeen: string | null = null
 
@@ -243,6 +270,11 @@ function collectMetrics(
       const category = categorizeFailure(rec, report.domain)
       if (category === 'unauthenticated') {
         spoof += n
+        continue
+      }
+      if (category === 'recipientRelay') {
+        relay += n
+        relayRecords.push(rec)
         continue
       }
       risk += n
@@ -291,6 +323,8 @@ function collectMetrics(
       risk,
       riskRate: messages ? Math.round((risk / messages) * 10_000) / 100 : 0,
       spoof,
+      relay,
+      relayRate: messages ? Math.round((relay / messages) * 10_000) / 100 : 0,
       riskByCategory,
       riskSourceCount: riskSources.length,
       daysObserved: dayDiff(firstSeen, lastSeen),
@@ -298,6 +332,7 @@ function collectMetrics(
       lastSeen
     },
     riskSources,
+    relayRecipients: summarizeRecipients(relayRecords),
     whatIf: buildWhatIfScenarios(domain, reports, messages)
   }
 }
@@ -334,8 +369,7 @@ function wouldFailStrictDkim(rec: SerializedRecord, policyDomain: string): boole
 
 function wouldFailSubdomainReject(rec: SerializedRecord, domain: string): boolean {
   if (!isSubdomainOf(rec.headerFrom, domain)) return false
-  if (isHealthyDmarcOutcome(rec)) return false
-  return categorizeFailure(rec, domain) !== 'unauthenticated'
+  return isRolloutRisk(rec, domain)
 }
 
 function addWhatIfSource(
@@ -435,8 +469,7 @@ function buildWhatIfScenarios(
     for (const rec of report.records) {
       const count = rec.count || 0
       if (count <= 0) continue
-      const category = categorizeFailure(rec, report.domain)
-      if (!isHealthyDmarcOutcome(rec) && category !== 'unauthenticated') {
+      if (isRolloutRisk(rec, report.domain)) {
         reject += count
         addWhatIfSource(rejectSources, rec, report.domain, count)
       }
@@ -466,11 +499,7 @@ function simulatedRecord(
 ): SerializedRecord {
   if (mode === 'off') return rec
   if (mode === 'reject') {
-    const category = categorizeFailure(rec, reportDomain)
-    if (!isHealthyDmarcOutcome(rec) && category !== 'unauthenticated') {
-      return { ...rec, disposition: 'reject' }
-    }
-    return rec
+    return isRolloutRisk(rec, reportDomain) ? { ...rec, disposition: 'reject' } : rec
   }
   if (mode === 'strictDkim') {
     if (!wouldFailStrictDkim(rec, reportDomain)) return rec
@@ -569,7 +598,11 @@ export function assessRollout(input: RolloutInput): RolloutAssessment {
   const domain = normalizeDomain(input.domain)
   const windowDays = input.windowDays ?? ROLLOUT_WINDOW_DAYS
   const reports = reportsForRollout(input.reports, domain, { now: input.now, windowDays })
-  const { metrics, riskSources, whatIf } = collectMetrics(domain, reports, windowDays)
+  const { metrics, riskSources, relayRecipients, whatIf } = collectMetrics(
+    domain,
+    reports,
+    windowDays
+  )
   const current = readCurrentPolicy(input.dns)
 
   const currentIndex = stageIndexFor(current.policy, current.testing)
@@ -624,6 +657,7 @@ export function assessRollout(input: RolloutInput): RolloutAssessment {
 
   return {
     metrics,
+    relayRecipients,
     current,
     currentStage: currentIndex >= 0 ? LADDER[currentIndex].id : null,
     nextStage: next?.id ?? null,

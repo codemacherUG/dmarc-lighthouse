@@ -666,13 +666,18 @@ function refineCategoryForDomain(
   ips: string[],
   domain: string | null
 ): DisplayCategory {
-  if (base === 'forwarder') return base
+  // Forwarding and recipient-side relays are not about the sender's own network.
+  if (base === 'forwarder' || base === 'recipientRelay') return base
   const prefixes = spfPrefixesForDomain(domain)
   return ips.some((ip) => isAuthorizedSender(ip, prefixes)) ? 'ownSender' : base
 }
 
 function problemCategory(row: ProblemSourceRow): DisplayCategory {
-  if (row.category !== 'forwarder' && ((row.spfAuthPass ?? 0) > 0 || (row.dkimAuthPass ?? 0) > 0)) {
+  if (
+    row.category !== 'forwarder' &&
+    row.category !== 'recipientRelay' &&
+    ((row.spfAuthPass ?? 0) > 0 || (row.dkimAuthPass ?? 0) > 0)
+  ) {
     return 'misaligned'
   }
   return refineCategoryForDomain(
@@ -692,7 +697,8 @@ const CATEGORY_BADGE_CLASS: Record<DisplayCategory, string> = {
   broken: 'badge warn',
   ownSender: 'badge warn',
   misaligned: 'badge warn',
-  unauthenticated: 'badge bad'
+  unauthenticated: 'badge bad',
+  recipientRelay: 'badge'
 }
 
 function categoryBadgeHtml(category: DisplayCategory): string {
@@ -706,6 +712,19 @@ function problemCategoryHtml(row: ProblemSourceRow): string {
   const ips = [row.sourceIp, ...(row.extraIps ?? [])]
   const diagnoseBtn = `<button type="button" class="diagnose-btn" data-diagnose="${escapeHtml(ips.join(','))}" title="${escapeHtml(t('problems.diagnoseHint'))}" aria-label="${escapeHtml(t('problems.diagnoseHint'))}">?</button>`
   return `${categoryBadgeHtml(problemCategory(row))}${diagnoseBtn}`
+}
+
+/** Recipient domains of a problem source, when the receiver reports `envelope_to`. */
+function problemRecipientsHtml(row: ProblemSourceRow): string {
+  const recipients = row.recipients ?? []
+  if (!recipients.length) return ''
+  const label = (r: { domain: string; count: number }): string => `${r.domain} (${r.count})`
+  const shown = recipients.slice(0, 2).map(label).join(', ')
+  const more = recipients.length > 2 ? ` +${recipients.length - 2}` : ''
+  const title = [t('problems.recipientsHint'), ...recipients.map(label)].join('\n')
+  return `<div class="problem-recipients" title="${escapeHtml(title)}">${escapeHtml(
+    t('problems.recipients', { list: `${shown}${more}` })
+  )}</div>`
 }
 
 function problemActionHtml(row: ProblemSourceRow): string {
@@ -729,7 +748,9 @@ function renderProblemSources(rows: ProblemSourceRow[]): void {
       ? groupedAll
       : groupedAll.filter((r) => {
           const allIps = [r.sourceIp, ...(r.extraIps ?? [])]
-          const base = `${r.headerFrom ?? ''} ${problemCategoryLabel(r)}`.toLowerCase()
+          const recipients = (r.recipients ?? []).map((x) => x.domain).join(' ')
+          const base =
+            `${r.headerFrom ?? ''} ${problemCategoryLabel(r)} ${recipients}`.toLowerCase()
           return tokens.every(
             (token) =>
               base.includes(token) || allIps.some((ip) => ipSearchString(ip).includes(token))
@@ -755,7 +776,7 @@ function renderProblemSources(rows: ProblemSourceRow[]): void {
       return `
       <tr data-name="${escapeHtml(filterValue)}" class="${rowClass}" tabindex="0" title="${escapeHtml(t('filter.clickToFilter'))}">
         <td class="ip-col">${formatIpCellHtml(r.sourceIp, null, null, { includeMeta: false })}</td>
-        <td class="mono-from" title="${escapeHtml(r.headerFrom ?? '')}">${escapeHtml(r.headerFrom ?? '—')}</td>
+        <td class="mono-from" title="${escapeHtml(r.headerFrom ?? '')}">${escapeHtml(r.headerFrom ?? '—')}${problemRecipientsHtml(r)}</td>
         <td class="cat-col">${problemCategoryHtml(r)}</td>
         <td>${r.count}</td>
         <td>${r.spfFail}</td>

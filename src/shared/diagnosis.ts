@@ -5,10 +5,11 @@
  * alignment and the aggregate-report data already carry the answer.
  */
 import { isRelaxedAligned } from './domain'
-import { categorizeFailure } from './analyze'
-import type { FailCategory, SenderKind, SerializedRecord } from './types'
+import { categorizeFailure, summarizeRecipients } from './analyze'
+import type { FailCategory, RecipientCount, SenderKind, SerializedRecord } from './types'
 
-type DiagnosisVerdict = 'likelyLegit' | 'possiblyLegit' | 'suspicious' | 'forwarded'
+type DiagnosisVerdict =
+  'likelyLegit' | 'possiblyLegit' | 'suspicious' | 'forwarded' | 'recipientRelay'
 
 type DiagnosisAction =
   | 'checkDkimSigning'
@@ -17,6 +18,7 @@ type DiagnosisAction =
   | 'fixDkimAuth'
   | 'addSenderToSpf'
   | 'reviewForwarder'
+  | 'clarifyWithRecipient'
   | 'investigateSpoof'
   | 'reviewAuthResults'
   | 'noAction'
@@ -43,6 +45,8 @@ export interface FailureDiagnosis {
   dkim: AuthMechanismFacts
   /** Message count the diagnosis is based on. */
   sampleCount: number
+  /** Recipient domains of these messages, most frequent first; empty when not reported. */
+  recipients: RecipientCount[]
 }
 
 export type SourceIpAssessment =
@@ -188,6 +192,9 @@ export function diagnoseSource(
   if (category === 'forwarder') {
     verdict = 'forwarded'
     action = 'reviewForwarder'
+  } else if (category === 'recipientRelay') {
+    verdict = 'recipientRelay'
+    action = 'clarifyWithRecipient'
   } else if ((spf.domain || dkim.domain) && spf.raw == null && dkim.raw == null) {
     verdict = isOwnAuthorizedSender ? 'likelyLegit' : 'possiblyLegit'
     action = 'reviewAuthResults'
@@ -217,6 +224,7 @@ export function diagnoseSource(
     senderKind: sender?.kind ?? null,
     spf,
     dkim,
-    sampleCount
+    sampleCount,
+    recipients: summarizeRecipients(relevant)
   }
 }

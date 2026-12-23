@@ -3,6 +3,7 @@ import { initActions } from './actions'
 import { initChrome, setAfterLocaleChange, setStatus } from './chrome'
 import { initTheme } from './theme'
 import { aboutVersionEl } from './dom'
+import { initRereadOffer, showRereadOfferIfOpen } from './reread-offer'
 import { installScreenshotApi } from './screenshots'
 import { initSettingsUi, loadSettings, refreshSettingsLocale } from './settings-ui'
 import { state } from './state'
@@ -51,6 +52,7 @@ initBimiWizardUi()
 initRolloutUi()
 initEmailInspectUi()
 initActions()
+initRereadOffer()
 installScreenshotApi()
 
 void (async () => {
@@ -66,6 +68,7 @@ void (async () => {
     ) {
       showResult(cached, t('status.cached', { count: cached.aggregate.reportCount }))
     }
+    await showRereadOfferIfOpen()
   } catch (err) {
     setStatus(err instanceof Error ? err.message : String(err), 'error')
   }

@@ -21,6 +21,7 @@ import {
 import {
   accountKeyFor,
   addPendingSourceIps,
+  clearFullRereadPending,
   clearKnownIpsResetPending,
   getIpEnrichment,
   listSendingServices,
@@ -28,6 +29,7 @@ import {
   mergeForensicReports,
   mergeReports,
   mergeTlsRptReports,
+  reportKeyFor,
   reseedKnownIps,
   saveCache
 } from './cache'
@@ -638,9 +640,12 @@ export async function fetchAndAnalyze(
 ): Promise<AnalyzeResult> {
   const accountKey = accountKeyFor(settings.user, settings.host, settings.mailbox)
   const cached = loadCachedReports(accountKey)
-  const lastUid = cached.meta.lastUid
+  // A requested full re-read starts both folders from the first mail; the cached reports
+  // stay and are replaced by what the mailbox still holds.
+  const fullReread = cached.meta.fullRereadPending
+  const lastUid = fullReread ? 0 : cached.meta.lastUid
   const uidValidity = cached.meta.uidValidity ?? null
-  const lastUidArchive = cached.meta.lastUidArchive
+  const lastUidArchive = fullReread ? 0 : cached.meta.lastUidArchive
   const uidValidityArchive = cached.meta.uidValidityArchive ?? null
   const archiveMailbox = resolvedArchiveMailbox(settings)
 
@@ -716,6 +721,7 @@ export async function fetchAndAnalyze(
             knownSourceIps: cached.meta.knownSourceIps
           })
         }
+        if (fullReread) clearFullRereadPending(accountKey)
         const notes: string[] = []
         if (archiveMailbox) {
           notes.push(...(await sweepSourceToArchive(client, settings, archiveMailbox, onProgress)))
@@ -757,6 +763,9 @@ export async function fetchAndAnalyze(
       }
 
       const merged = mergeReports(cached.reports, freshReports)
+      // Reports read again (full re-read, UIDVALIDITY reset) are not new.
+      const cachedKeys = new Set(cached.reports.map(reportKeyFor))
+      const newReportCount = freshReports.filter((r) => !cachedKeys.has(reportKeyFor(r))).length
       const mergedForensic = mergeForensicReports(cached.forensicReports, freshForensic)
       const mergedTlsRpt = mergeTlsRptReports(cached.tlsRptReports, freshTlsRpt)
 
@@ -797,7 +806,7 @@ export async function fetchAndAnalyze(
           cached.reports.length > 0 ||
           cached.forensicReports.length > 0 ||
           cached.tlsRptReports.length > 0,
-        newReports: freshReports.length,
+        newReports: newReportCount,
         newForensicReports: freshForensic.length,
         forensicReports: mergedForensic,
         newTlsRptReports: freshTlsRpt.length,
@@ -821,6 +830,7 @@ export async function fetchAndAnalyze(
         knownSourceIps: [...persistedKnownIps]
       })
       if (resetPending) clearKnownIpsResetPending(accountKey)
+      if (fullReread) clearFullRereadPending(accountKey)
 
       const notes: string[] = []
 
@@ -846,7 +856,7 @@ export async function fetchAndAnalyze(
       }
 
       const doneMessage = t('imap.done', {
-        newCount: freshReports.length,
+        newCount: newReportCount,
         total: result.reports.length,
         skipped: result.skipped
       })

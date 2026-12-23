@@ -219,6 +219,44 @@ describe('assessRollout', () => {
     expect(out.ready).toBe(true)
   })
 
+  it('keeps recipient-side relays out of the risk and names the recipients instead', () => {
+    const [window] = traffic({ pass: 880, risk: 20 })
+    const relayHop = (envelopeTo: string, count: number): SerializedRecord =>
+      rec({
+        sourceIp: '40.93.64.92',
+        count,
+        passesDmarc: false,
+        dkimResult: 'fail',
+        spfResult: 'fail',
+        dkimRawResult: 'fail',
+        spfRawResult: 'fail',
+        envelopeTo,
+        recipientRelay: true
+      })
+    window.records.push(relayHop('recipient.example', 90), relayHop('other.example', 10))
+
+    const out = assessRollout({ domain: 'example.com', reports: [window], dns: dns(), now: NOW })
+
+    // 10 % relays alone would exceed the 5 % limit of the next step.
+    expect(out.metrics).toMatchObject({ messages: 1000, risk: 20, riskRate: 2, relay: 100 })
+    expect(out.metrics.relayRate).toBe(10)
+    expect(out.metrics.riskByCategory).toEqual({ thirdParty: 20 })
+    expect(out.relayRecipients).toEqual([
+      { domain: 'recipient.example', count: 90 },
+      { domain: 'other.example', count: 10 }
+    ])
+    expect(out.riskSources.map((s) => s.sourceIp)).toEqual(['203.0.113.7'])
+    expect(out.blockers).toEqual([])
+    expect(out.ready).toBe(true)
+    expect(out.whatIf.find((s) => s.id === 'reject')).toMatchObject({ affected: 20 })
+
+    const [simulated] = simulateRolloutReports([window], 'example.com', 'reject')
+    expect(simulated.records.filter((r) => r.recipientRelay).map((r) => r.disposition)).toEqual([
+      'none',
+      'none'
+    ])
+  })
+
   it('requires enough volume and observation time', () => {
     const out = assessRollout({
       domain: 'example.com',

@@ -101,7 +101,9 @@ function verdictHtml(assessment: RolloutAssessment): string {
   } else if (assessment.ready) {
     tone = 'ready'
     headline = t('rollout.verdict.ready', { stage: stageLabel(assessment.nextStage) })
-    body = t('rollout.verdict.readyBody')
+    body = t(
+      assessment.metrics.relay > 0 ? 'rollout.verdict.readyRelayBody' : 'rollout.verdict.readyBody'
+    )
   } else {
     headline = t('rollout.verdict.blocked', { stage: stageLabel(assessment.nextStage) })
     body = t('rollout.verdict.blockedBody')
@@ -162,6 +164,28 @@ function whatIfSection(assessment: RolloutAssessment): string {
   </section>`
 }
 
+/** Recipient-side relays: no blocker, but to be clarified with the recipients before the step. */
+function relaySection(assessment: RolloutAssessment): string {
+  const m = assessment.metrics
+  if (m.relay <= 0) return ''
+  return `<section class="rollout-section">
+    <h4>${escapeHtml(t('rollout.relay.title'))}</h4>
+    <p class="hint">${escapeHtml(
+      t('rollout.relay.body', { count: m.relay, rate: m.relayRate.toFixed(2) })
+    )}</p>
+    <ul class="rollout-list rollout-sources">
+      ${assessment.relayRecipients
+        .map(
+          (r) => `<li>
+            <code class="mono">${escapeHtml(r.domain)}</code>
+            <span class="muted">${escapeHtml(t('rollout.relay.recipientMeta', { count: r.count }))}</span>
+          </li>`
+        )
+        .join('')}
+    </ul>
+  </section>`
+}
+
 function render(assessment: RolloutAssessment): void {
   lastAssessment = assessment
   const m = assessment.metrics
@@ -196,12 +220,14 @@ function render(assessment: RolloutAssessment): void {
       ${metricTile('rollout.metric.messages', String(m.messages))}
       ${metricTile('rollout.metric.healthRate', `${m.healthRate}%`)}
       ${metricTile('rollout.metric.riskRate', `${m.riskRate}%`, 'rollout.metricHint.riskRate')}
+      ${m.relay > 0 ? metricTile('rollout.metric.relay', `${m.relayRate}%`, 'rollout.metricHint.relay') : ''}
       ${metricTile('rollout.metric.spoof', String(m.spoof), 'rollout.metricHint.spoof')}
       ${metricTile('rollout.metric.days', String(m.daysObserved))}
       ${metricTile('rollout.metric.orgs', String(m.reportingOrgs))}
     </div>
     ${whatIfSection(assessment)}
     ${blockers}
+    ${relaySection(assessment)}
     ${sources}
     <section class="rollout-section">
       <h4>${escapeHtml(t('rollout.plan'))}</h4>

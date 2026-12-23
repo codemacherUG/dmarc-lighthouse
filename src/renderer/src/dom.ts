@@ -212,6 +212,19 @@ export const btnCancelImportTarget = document.getElementById(
 export const btnConfirmImportTarget = document.getElementById(
   'btn-confirm-import-target'
 ) as HTMLButtonElement
+export const rereadOfferDialog = document.getElementById('reread-offer-dialog') as HTMLDialogElement
+export const rereadOfferOthersEl = document.getElementById(
+  'reread-offer-others'
+) as HTMLParagraphElement
+export const btnCloseRereadOffer = document.getElementById(
+  'btn-close-reread-offer'
+) as HTMLButtonElement
+export const btnDeclineRereadOffer = document.getElementById(
+  'btn-decline-reread-offer'
+) as HTMLButtonElement
+export const btnAcceptRereadOffer = document.getElementById(
+  'btn-accept-reread-offer'
+) as HTMLButtonElement
 export const settingsForm = document.getElementById('settings-form') as HTMLFormElement
 export const btnCloseSettings = document.getElementById('btn-close-settings') as HTMLButtonElement
 export const btnCloseBuilder = document.getElementById('btn-close-builder') as HTMLButtonElement

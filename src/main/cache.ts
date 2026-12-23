@@ -19,6 +19,7 @@ import type {
   TlsRptReportRow,
   TransportSecurityResult
 } from '../shared/types'
+import { markRecipientRelays } from '../shared/recipient-relay'
 import {
   addDiscoveredDomainDkimSelectorsInDb,
   getCachedReportDomainsInDb,
@@ -60,6 +61,8 @@ interface CacheMeta {
   pendingSourceIps: string[]
   /** Set by `resetKnownSourceIps`; the next fetch treats every current sender as new once. */
   knownIpsResetPending: boolean
+  /** Set by `requestFullReread`; the next fetch reads every report mail again once. */
+  fullRereadPending: boolean
 }
 
 interface LegacyCacheFile {
@@ -71,6 +74,9 @@ interface LegacyCacheFile {
   knownSourceIps?: string[]
   reports: ReportRow[]
 }
+
+/** `schema_meta` key of the one-time offer to read cached reports again. */
+const REREAD_OFFER_KEY = 'reread_offer'
 
 let db: DatabaseSync | null = null
 /** Test-only override for the userData root (avoids needing Electron `app`). */
@@ -187,6 +193,7 @@ function openDb(): DatabaseSync {
       reasons_json TEXT NOT NULL,
       selectors_json TEXT NOT NULL,
       pass_selectors_json TEXT,
+      envelope_to TEXT,
       PRIMARY KEY (account_key, report_id, ordinal),
       FOREIGN KEY (account_key, report_id)
         REFERENCES reports(account_key, report_id) ON DELETE CASCADE
@@ -593,6 +600,43 @@ function migrateSchema(database: DatabaseSync): void {
     version = 16
     setSchemaVersion(database, version)
   }
+  // v17: recipient domain (`<envelope_to>`) per record. Reports cached earlier keep NULL
+  // until they are read again.
+  if (version < 17) {
+    try {
+      database.exec('ALTER TABLE report_records ADD COLUMN envelope_to TEXT')
+    } catch {
+      // Column may already exist on newly created DBs.
+    }
+    version = 17
+    setSchemaVersion(database, version)
+  }
+  // v18: a full re-read of an account can be requested (`full_reread_pending`). A cache whose
+  // reports all lack the recipient domain predates v17, so the upgrade opens a one-time
+  // offer to read the mailboxes again; a cache that was already read again gets none.
+  if (version < 18) {
+    try {
+      database.exec(
+        'ALTER TABLE cache_meta ADD COLUMN full_reread_pending INTEGER NOT NULL DEFAULT 0'
+      )
+    } catch {
+      // Column may already exist on partially migrated DBs.
+    }
+    const hasReports = database.prepare('SELECT 1 AS hit FROM reports LIMIT 1').get()
+    const hasRecipients = database
+      .prepare('SELECT 1 AS hit FROM report_records WHERE envelope_to IS NOT NULL LIMIT 1')
+      .get()
+    if (hasReports && !hasRecipients) {
+      database
+        .prepare(
+          `INSERT INTO schema_meta(key, value) VALUES(?, '1')
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+        )
+        .run(REREAD_OFFER_KEY)
+    }
+    version = 18
+    setSchemaVersion(database, version)
+  }
 }
 
 /** One-time import of legacy per-account `*.json` cache files. */
@@ -668,7 +712,7 @@ export function accountKeyFor(user: string, host: string, mailbox: string): stri
 export const LOCAL_IMPORT_ACCOUNT_KEY = 'local-import'
 
 /** Primary key for a report; falls back to org/domain/window for reports without an ID. */
-function reportKeyFor(report: ReportRow): string {
+export function reportKeyFor(report: ReportRow): string {
   return (
     report.reportId || `${report.orgName}|${report.domain}|${report.dateBegin}|${report.dateEnd}`
   )
@@ -685,7 +729,8 @@ function emptyMeta(accountKey: string): CacheMeta {
     lastFailingTotal: 0,
     knownSourceIps: [],
     pendingSourceIps: [],
-    knownIpsResetPending: false
+    knownIpsResetPending: false,
+    fullRereadPending: false
   }
 }
 
@@ -714,6 +759,7 @@ function recordFromRow(rec: {
   reasons_json: string
   selectors_json: string
   pass_selectors_json: string | null
+  envelope_to: string | null
 }): SerializedRecord {
   return {
     sourceIp: rec.source_ip,
@@ -731,7 +777,8 @@ function recordFromRow(rec: {
     dkimSelectors: parseJsonArray(rec.selectors_json),
     ...(rec.pass_selectors_json != null
       ? { dkimPassSelectors: parseJsonArray<string>(rec.pass_selectors_json) }
-      : {})
+      : {}),
+    ...(rec.envelope_to ? { envelopeTo: rec.envelope_to } : {})
   }
 }
 
@@ -762,7 +809,7 @@ function loadReports(database: DatabaseSync, accountKey: string): ReportRow[] {
     .prepare(
       `SELECT report_id, source_ip, count, disposition, dkim_result, spf_result, header_from,
               dkim_domain, spf_domain, dkim_raw_result, spf_raw_result, passes_dmarc,
-              reasons_json, selectors_json, pass_selectors_json
+              reasons_json, selectors_json, pass_selectors_json, envelope_to
        FROM report_records
        WHERE account_key = ?
        ORDER BY report_id, ordinal ASC`
@@ -783,6 +830,7 @@ function loadReports(database: DatabaseSync, accountKey: string): ReportRow[] {
     reasons_json: string
     selectors_json: string
     pass_selectors_json: string | null
+    envelope_to: string | null
   }>
 
   const recordsByReport = new Map<string, SerializedRecord[]>()
@@ -804,7 +852,7 @@ function loadReports(database: DatabaseSync, accountKey: string): ReportRow[] {
     failing: row.failing,
     passRate: row.pass_rate,
     policyP: row.policy_p,
-    records: recordsByReport.get(row.report_id) ?? []
+    records: markRecipientRelays(recordsByReport.get(row.report_id) ?? [], row.domain)
   }))
 }
 
@@ -926,8 +974,8 @@ function writeAccountCache(
     `INSERT INTO report_records(
        account_key, report_id, ordinal, source_ip, count, disposition, dkim_result, spf_result,
        header_from, dkim_domain, spf_domain, dkim_raw_result, spf_raw_result, passes_dmarc,
-       reasons_json, selectors_json, pass_selectors_json
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       reasons_json, selectors_json, pass_selectors_json, envelope_to
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
 
   for (const report of input.reports) {
@@ -963,7 +1011,8 @@ function writeAccountCache(
         rec.passesDmarc ? 1 : 0,
         JSON.stringify(rec.reasons ?? []),
         JSON.stringify(rec.dkimSelectors ?? []),
-        rec.dkimPassSelectors ? JSON.stringify(rec.dkimPassSelectors) : null
+        rec.dkimPassSelectors ? JSON.stringify(rec.dkimPassSelectors) : null,
+        rec.envelopeTo || null
       )
     })
   }
@@ -1005,7 +1054,8 @@ export function loadCachedReports(accountKey: string): {
   const database = openDb()
   const metaRow = database
     .prepare(
-      `SELECT last_uid, uid_validity, last_uid_archive, uid_validity_archive, last_fetch_at, last_failing_total, known_ips_reset_pending
+      `SELECT last_uid, uid_validity, last_uid_archive, uid_validity_archive, last_fetch_at, last_failing_total,
+              known_ips_reset_pending, full_reread_pending
        FROM cache_meta WHERE account_key = ?`
     )
     .get(accountKey) as
@@ -1017,6 +1067,7 @@ export function loadCachedReports(accountKey: string): {
         last_fetch_at: string | null
         last_failing_total: number
         known_ips_reset_pending: number | null
+        full_reread_pending: number | null
       }
     | undefined
 
@@ -1051,7 +1102,8 @@ export function loadCachedReports(accountKey: string): {
       lastFailingTotal: metaRow.last_failing_total,
       knownSourceIps: ips,
       pendingSourceIps: pendingIps,
-      knownIpsResetPending: Boolean(metaRow.known_ips_reset_pending)
+      knownIpsResetPending: Boolean(metaRow.known_ips_reset_pending),
+      fullRereadPending: Boolean(metaRow.full_reread_pending)
     }
   }
 }
@@ -1187,8 +1239,8 @@ function upsertAccountReports(
     `INSERT INTO report_records(
        account_key, report_id, ordinal, source_ip, count, disposition, dkim_result, spf_result,
        header_from, dkim_domain, spf_domain, dkim_raw_result, spf_raw_result, passes_dmarc,
-       reasons_json, selectors_json, pass_selectors_json
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       reasons_json, selectors_json, pass_selectors_json, envelope_to
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
   const ipStmt = database.prepare(
     `INSERT INTO known_source_ips(account_key, source_ip) VALUES (?, ?)
@@ -1233,7 +1285,8 @@ function upsertAccountReports(
         rec.passesDmarc ? 1 : 0,
         JSON.stringify(rec.reasons ?? []),
         JSON.stringify(rec.dkimSelectors ?? []),
-        rec.dkimPassSelectors ? JSON.stringify(rec.dkimPassSelectors) : null
+        rec.dkimPassSelectors ? JSON.stringify(rec.dkimPassSelectors) : null,
+        rec.envelopeTo || null
       )
       if (rec.sourceIp) ipStmt.run(accountKey, rec.sourceIp)
     })
@@ -1354,7 +1407,8 @@ export function saveCache(input: {
     lastFailingTotal: input.lastFailingTotal,
     knownSourceIps: input.knownSourceIps,
     pendingSourceIps: [],
-    knownIpsResetPending: false
+    knownIpsResetPending: false,
+    fullRereadPending: false
   }
 }
 
@@ -1420,6 +1474,42 @@ export function reseedKnownIps(accountKey: string, ips: Iterable<string>): void 
       .prepare('UPDATE cache_meta SET known_ips_reset_pending = 0 WHERE account_key = ?')
       .run(accountKey)
   })
+}
+
+/** True while the one-time offer to read cached reports again is open (set by the v18 upgrade). */
+export function isRereadOfferOpen(): boolean {
+  const row = openDb().prepare('SELECT value FROM schema_meta WHERE key = ?').get(REREAD_OFFER_KEY)
+  return Boolean(row)
+}
+
+export function closeRereadOffer(): void {
+  openDb().prepare('DELETE FROM schema_meta WHERE key = ?').run(REREAD_OFFER_KEY)
+}
+
+/** Those of the given accounts that hold cached aggregate reports. */
+export function accountKeysWithReports(accountKeys: string[]): string[] {
+  const hasReports = openDb().prepare('SELECT 1 AS hit FROM reports WHERE account_key = ? LIMIT 1')
+  return accountKeys.filter((key) => Boolean(hasReports.get(key)))
+}
+
+/**
+ * Makes the next fetch of each account read every report mail again. Cached reports stay;
+ * the fetch replaces the ones it finds. The flag survives until that fetch has saved.
+ */
+export function requestFullReread(accountKeys: string[]): void {
+  const database = openDb()
+  const statement = database.prepare(
+    'UPDATE cache_meta SET full_reread_pending = 1 WHERE account_key = ?'
+  )
+  withTransaction(database, () => {
+    for (const key of accountKeys) statement.run(key)
+  })
+}
+
+export function clearFullRereadPending(accountKey: string): void {
+  openDb()
+    .prepare('UPDATE cache_meta SET full_reread_pending = 0 WHERE account_key = ?')
+    .run(accountKey)
 }
 
 /**

@@ -2638,6 +2638,13 @@ tr.ip-meta-row .ip-meta {
   text-overflow: ellipsis;
 }
 
+.problem-sources-table .problem-recipients {
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .ip-map {
   height: min(420px, 55vh);
   min-height: 280px;
@@ -3380,6 +3387,7 @@ html[data-theme='dark'] .ip-map .leaflet-tile-pane {
 #dns-dialog,
 #create-mailbox-dialog,
 #import-target-dialog,
+#reread-offer-dialog,
 #status-log-dialog,
 #ip-detail-dialog,
 #diagnosis-dialog,
@@ -4274,6 +4282,15 @@ html[data-theme='dark'] .ip-map .leaflet-tile-pane {
   width: min(440px, calc(100vw - 32px));
 }
 
+#reread-offer-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+
+#reread-offer-dialog .dialog-body p {
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
 #create-mailbox-dialog .dialog-body input,
 #import-target-dialog .dialog-body select {
   width: 100%;
@@ -4345,6 +4362,7 @@ html[data-theme='dark'] .ip-map .leaflet-tile-pane {
 #dns-dialog::backdrop,
 #create-mailbox-dialog::backdrop,
 #import-target-dialog::backdrop,
+#reread-offer-dialog::backdrop,
 #status-log-dialog::backdrop,
 #ip-detail-dialog::backdrop,
 #diagnosis-dialog::backdrop,

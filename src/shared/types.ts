@@ -294,6 +294,16 @@ export interface SerializedRecord {
   spfRawResult?: string | null
   /** Raw (unaligned) DKIM auth_results outcome for `dkimDomain`. */
   dkimRawResult?: string | null
+  /**
+   * Recipient domain (`<envelope_to>`), lowercased. Only some receivers report it
+   * (Microsoft does); undefined on records cached before this was tracked.
+   */
+  envelopeTo?: string | null
+  /**
+   * Derived per report, never stored: this failure was measured on a second hop inside
+   * the recipient's own infrastructure — see `markRecipientRelays`.
+   */
+  recipientRelay?: boolean
   passesDmarc: boolean
   reasons: SerializedReason[]
 }
@@ -393,8 +403,17 @@ export interface VolumePoint {
  * - `thirdParty`: signed or sent under a foreign domain — an ESP without alignment
  * - `broken`: own domain authenticated but alignment or the signature failed
  * - `unauthenticated`: no SPF and no DKIM at all — the spoofing candidate
+ * - `recipientRelay`: the recipient got the same mail directly and passing; this copy
+ *   failed on a relay hop inside the recipient's infrastructure — not fixable by the sender
  */
-export type FailCategory = 'forwarder' | 'thirdParty' | 'broken' | 'unauthenticated'
+export type FailCategory =
+  'forwarder' | 'thirdParty' | 'broken' | 'unauthenticated' | 'recipientRelay'
+
+/** Recipient domain of problem mail, as reported in `<envelope_to>`. */
+export interface RecipientCount {
+  domain: string
+  count: number
+}
 
 /** Message counts per failure category. */
 export type FailCategoryCounts = Partial<Record<FailCategory, number>>
@@ -417,6 +436,8 @@ export interface ProblemSourceRow {
   categories?: FailCategoryCounts
   /** Dominant failure category by message count. */
   category?: FailCategory | null
+  /** Recipient domains of these messages, most frequent first (when the receiver reports them). */
+  recipients?: RecipientCount[]
 }
 
 /** Kibana-ähnliche Dashboard-Aggregationen über alle Records. */

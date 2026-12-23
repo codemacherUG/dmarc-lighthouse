@@ -46,7 +46,8 @@ const DIAGNOSIS_VERDICT_BADGE: Record<FailureDiagnosis['verdict'], string> = {
   likelyLegit: 'badge',
   possiblyLegit: 'badge warn',
   suspicious: 'badge bad',
-  forwarded: 'badge'
+  forwarded: 'badge',
+  recipientRelay: 'badge'
 }
 
 function renderDiagnosisBody(ips: string[]): void {
@@ -70,6 +71,12 @@ function renderDiagnosisBody(ips: string[]): void {
     : diag.senderKind
       ? t('diagnosis.senderKindDetected', { kind: t(`sender.kind.${diag.senderKind}`) })
       : t('diagnosis.senderNone')
+  const recipientsBlock = diag.recipients.length
+    ? `<fieldset class="settings-group">
+      <legend>${escapeHtml(t('diagnosis.section.recipients'))}</legend>
+      <p>${escapeHtml(diag.recipients.map((r) => `${r.domain} (${r.count})`).join(', '))}</p>
+    </fieldset>`
+    : ''
 
   diagnosisBody.innerHTML = `
     <p class="diagnosis-title">
@@ -85,6 +92,7 @@ function renderDiagnosisBody(ips: string[]): void {
       <p>${escapeHtml(mechanismLine('spf', diag.spf))}</p>
       <p>${escapeHtml(mechanismLine('dkim', diag.dkim))}</p>
     </fieldset>
+    ${recipientsBlock}
     <fieldset class="settings-group">
       <legend>${escapeHtml(t('diagnosis.section.recommendation'))}</legend>
       <p><strong>${escapeHtml(t(`diagnosis.action.${diag.action}`, { domain: diag.domain }))}</strong></p>

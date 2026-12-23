@@ -261,6 +261,28 @@ export function buildFindings(input: {
     findings.push({ key: 'pdf.finding.broken', params: { count: broken.length }, level: 'warn' })
   }
 
+  const relay = dashboard.problemSources.filter((s) => s.category === 'recipientRelay')
+  if (relay.length > 0) {
+    const byRecipient = new Map<string, number>()
+    for (const source of relay) {
+      for (const r of source.recipients ?? []) {
+        byRecipient.set(r.domain, (byRecipient.get(r.domain) ?? 0) + r.count)
+      }
+    }
+    const recipients = [...byRecipient.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 3)
+      .map(([domain]) => domain)
+    findings.push({
+      key: 'pdf.finding.recipientRelay',
+      params: {
+        count: relay.reduce((sum, s) => sum + s.count, 0),
+        recipients: recipients.join(', ')
+      },
+      level: 'warn'
+    })
+  }
+
   const monitoring = (input.domains ?? []).filter((d) => d.dmarcPolicy === 'none')
   if (monitoring.length > 0) {
     findings.push({

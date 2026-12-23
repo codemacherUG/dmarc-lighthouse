@@ -6,11 +6,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   acknowledgePendingSourceIps,
   accountKeyFor,
+  accountKeysWithReports,
   addPendingSourceIps,
   LOCAL_IMPORT_ACCOUNT_KEY,
   clearCache,
+  clearFullRereadPending,
   clearKnownIpsResetPending,
   closeCacheDb,
+  closeRereadOffer,
   addDiscoveredDomainDkimSelectors,
   getDomainDkimSelectors,
   saveDomainDkimSelectors,
@@ -21,12 +24,14 @@ import {
   getDnsHistory,
   getLatestDnsHistoryCheckAt,
   importReports,
+  isRereadOfferOpen,
   listAllDomainDkimSelectors,
   loadCachedReports,
   mergeReports,
   pruneExpiredReports,
   recordDnsHistory,
   recordTransportHistory,
+  requestFullReread,
   reseedKnownIps,
   resetKnownSourceIps,
   saveCache,
@@ -45,6 +50,16 @@ import type {
 import { loadCachedAnalyzeResult } from '../src/main/imap'
 import { importLocalFiles } from '../src/main/import'
 import { clearIpInfoMemoryCache } from '../src/main/ipinfo'
+
+/** Schema version as stored in the database file (after the cache module closed it). */
+function schemaVersionOf(databasePath: string): string | undefined {
+  closeCacheDb()
+  const database = new DatabaseSync(databasePath)
+  const row = database.prepare("SELECT value FROM schema_meta WHERE key = 'version'").get() as
+    { value?: string } | undefined
+  database.close()
+  return row?.value
+}
 
 function sampleReport(id: string): ReportRow {
   return {
@@ -281,6 +296,43 @@ describe('sqlite cache', () => {
     expect(loaded.tlsRptReports).toEqual([sampleTlsRptReport()])
   })
 
+  it('keeps the recipient domain and recognizes recipient relays again after loading', () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-cache-'))
+    setCacheUserDataForTests(dir)
+
+    const base = sampleReport('r1')
+    const direct = { ...base.records[0], envelopeTo: 'recipient.example' }
+    const relayHop = {
+      ...direct,
+      sourceIp: '40.93.64.92',
+      dkimResult: 'fail',
+      spfResult: 'fail',
+      dkimRawResult: 'fail',
+      spfRawResult: 'fail',
+      dkimPassSelectors: [],
+      passesDmarc: false
+    }
+    const report = { ...base, records: [direct, relayHop, base.records[0]] }
+    saveCache({
+      accountKey: 'acct1',
+      reports: [report],
+      forensicReports: [],
+      lastUid: 1,
+      lastFailingTotal: 1,
+      knownSourceIps: []
+    })
+    importReports({ accountKey: 'acct2', reports: [report] })
+
+    for (const key of ['acct1', 'acct2']) {
+      const records = loadCachedReports(key).reports[0].records
+      expect(records.map((r) => [r.envelopeTo, r.recipientRelay])).toEqual([
+        ['recipient.example', undefined],
+        ['recipient.example', true],
+        [undefined, undefined]
+      ])
+    }
+  })
+
   it('migrates version 10 report records to retain raw authentication results', () => {
     dir = mkdtempSync(join(tmpdir(), 'dmarc-cache-'))
     const cacheDir = join(dir, 'cache')
@@ -330,9 +382,9 @@ describe('sqlite cache', () => {
       .prepare("SELECT value FROM schema_meta WHERE key = 'version'")
       .get() as { value: string }
     expect(columns.map((column) => column.name)).toEqual(
-      expect.arrayContaining(['dkim_raw_result', 'spf_raw_result'])
+      expect.arrayContaining(['dkim_raw_result', 'spf_raw_result', 'envelope_to'])
     )
-    expect(version.value).toBe('16')
+    expect(version.value).toBe('18')
     expect(
       migrated
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'tlsrpt_reports'")
@@ -594,6 +646,75 @@ describe('sqlite cache', () => {
     const loaded = loadCachedReports('acct1')
     expect(loaded.reports).toEqual([])
     expect(loaded.meta.lastUid).toBe(0)
+  })
+
+  it('offers one re-read after an upgrade with cached reports and keeps the cache for it', () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-cache-'))
+    setCacheUserDataForTests(dir)
+    saveCache({
+      accountKey: 'acct1',
+      reports: [sampleReport('r1')],
+      lastUid: 5,
+      lastFailingTotal: 1,
+      knownSourceIps: ['192.0.2.1']
+    })
+    expect(isRereadOfferOpen()).toBe(false)
+    closeCacheDb()
+
+    // Back to the schema before the recipient domain was stored.
+    const databasePath = join(dir, 'cache', 'dmarc-lighthouse.sqlite')
+    const previous = new DatabaseSync(databasePath)
+    previous.exec(`
+      ALTER TABLE report_records DROP COLUMN envelope_to;
+      ALTER TABLE cache_meta DROP COLUMN full_reread_pending;
+      UPDATE schema_meta SET value = '16' WHERE key = 'version';
+    `)
+    previous.close()
+
+    expect(isRereadOfferOpen()).toBe(true)
+    expect(schemaVersionOf(databasePath)).toBe('18')
+    expect(accountKeysWithReports(['acct1', 'acct2'])).toEqual(['acct1'])
+    expect(loadCachedReports('acct1').meta.fullRereadPending).toBe(false)
+
+    requestFullReread(['acct1', 'acct2'])
+    closeRereadOffer()
+    const loaded = loadCachedReports('acct1')
+    expect(loaded.meta.fullRereadPending).toBe(true)
+    expect(loaded.reports).toHaveLength(1)
+    expect(loaded.meta.lastUid).toBe(5)
+    expect(loaded.meta.knownSourceIps).toEqual(['192.0.2.1'])
+    expect(isRereadOfferOpen()).toBe(false)
+
+    clearFullRereadPending('acct1')
+    expect(loadCachedReports('acct1').meta.fullRereadPending).toBe(false)
+  })
+
+  it('makes no re-read offer when the cache already holds recipient domains', () => {
+    dir = mkdtempSync(join(tmpdir(), 'dmarc-cache-'))
+    setCacheUserDataForTests(dir)
+    const report = sampleReport('r1')
+    report.records[0].envelopeTo = 'recipient.example'
+    saveCache({
+      accountKey: 'acct1',
+      reports: [report],
+      lastUid: 5,
+      lastFailingTotal: 1,
+      knownSourceIps: ['192.0.2.1']
+    })
+    closeCacheDb()
+
+    // A cache that stores the recipient domain but cannot yet request a re-read.
+    const databasePath = join(dir, 'cache', 'dmarc-lighthouse.sqlite')
+    const previous = new DatabaseSync(databasePath)
+    previous.exec(`
+      ALTER TABLE cache_meta DROP COLUMN full_reread_pending;
+      UPDATE schema_meta SET value = '17' WHERE key = 'version';
+    `)
+    previous.close()
+
+    expect(isRereadOfferOpen()).toBe(false)
+    expect(loadCachedReports('acct1').meta.fullRereadPending).toBe(false)
+    expect(schemaVersionOf(databasePath)).toBe('18')
   })
 
   it('resets known source IPs and flags a pending reset until reseeded', () => {

@@ -450,7 +450,7 @@
                 role="tooltip"
                 data-i18n="filter.hideMailboxNoiseHint"
               >
-                Blendet Weiterleitungs- und Report-Echo von Gmail, Outlook, Yahoo und iCloud aus (Mailbox-IP mit DMARC-Pass-Muster oder bestätigter Weiterleitung, z. B. ARC pass) sowie konfigurierte Empfänger-Sicherheitsfilter (PTR-Domain). Echte Absender bleiben sichtbar.
+                Blendet Weiterleitungs- und Report-Echo von Gmail, Outlook, Yahoo und iCloud aus (Mailbox-IP mit DMARC-Pass-Muster, bestätigter Weiterleitung, z. B. ARC pass, oder erkanntem Empfänger-Relay) sowie konfigurierte Empfänger-Sicherheitsfilter (PTR-Domain). Echte Absender bleiben sichtbar.
               </span>
             </div>
           </div>
@@ -1768,7 +1768,7 @@
                 </label>
               </div>
               <p class="hint" data-i18n="settings.mailboxNoiseHint">
-                Auf deren IPs: SPF fail, DKIM pass, DMARC pass oder ein vom Empfänger bestätigter Weiterleitungsfehler (z. B. local_policy mit ARC pass). Wirkt nur, wenn „Mail-Rauschen ausblenden“ an ist.
+                Auf deren IPs: SPF fail, DKIM pass, DMARC pass, ein vom Empfänger bestätigter Weiterleitungsfehler (z. B. local_policy mit ARC pass) oder ein Empfänger-Relay (dieselbe Empfängerdomain hat die Mail laut Report auch direkt und mit DMARC-Pass erhalten). Wirkt nur, wenn „Mail-Rauschen ausblenden“ an ist.
               </p>
             </fieldset>
 
@@ -2029,6 +2029,54 @@
               data-i18n="import.targetConfirm"
             >
               Importieren
+            </button>
+          </div>
+        </footer>
+      </div>
+    </dialog>
+
+    <dialog id="reread-offer-dialog">
+      <div class="settings-form">
+        <header class="dialog-header">
+          <h2 data-i18n="reread.title">Reports neu einlesen?</h2>
+          <button
+            type="button"
+            id="btn-close-reread-offer"
+            class="btn ghost"
+            data-i18n-aria="reread.later"
+            aria-label="Später entscheiden"
+          >
+            ✕
+          </button>
+        </header>
+        <div class="dialog-body">
+          <p data-i18n="reread.body">
+            Diese Version wertet die Empfängerdomain aus, die manche Empfänger (z. B. Microsoft) in
+            ihren Reports nennen. Den bereits gespeicherten Reports fehlt diese Angabe. Lighthouse
+            kann die Report-Mails einmalig neu aus dem Postfach einlesen. Gespeicherte Reports und
+            Einstellungen bleiben erhalten; je nach Postfach dauert das einige Minuten.
+          </p>
+          <p id="reread-offer-others" class="hint hidden" data-i18n="reread.bodyOthers">
+            Das aktive Konto wird sofort eingelesen, die übrigen Konten bei ihrem nächsten Abruf.
+          </p>
+        </div>
+        <footer class="dialog-footer">
+          <div class="dialog-actions">
+            <button
+              type="button"
+              id="btn-decline-reread-offer"
+              class="btn secondary"
+              data-i18n="reread.decline"
+            >
+              Nicht neu einlesen
+            </button>
+            <button
+              type="button"
+              id="btn-accept-reread-offer"
+              class="btn primary"
+              data-i18n="reread.accept"
+            >
+              Jetzt neu einlesen
             </button>
           </div>
         </footer>

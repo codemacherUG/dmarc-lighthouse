@@ -48,6 +48,10 @@ function recordXml(rec: SerializedRecord): string {
         </spf>`
       : ''
 
+  const envelopeTo = rec.envelopeTo
+    ? `\n      <envelope_to>${xmlEscape(rec.envelopeTo)}</envelope_to>`
+    : ''
+
   return `  <record>
     <row>
       <source_ip>${xmlEscape(rec.sourceIp)}</source_ip>
@@ -59,7 +63,7 @@ function recordXml(rec: SerializedRecord): string {
 ${reasons}
       </policy_evaluated>
     </row>
-    <identifiers>
+    <identifiers>${envelopeTo}
       <header_from>${xmlEscape(rec.headerFrom)}</header_from>
     </identifiers>
     <auth_results>

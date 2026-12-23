@@ -93,6 +93,8 @@ Click the **?** next to a problem source’s cause badge for a plain-language di
 
 Problem sources are delivered DMARC failures, evaluated separately for each source IP and From domain. Messages already rejected or quarantined do not count. For receiver overrides, only confirmed forwarding (`trusted_forwarder` or `local_policy` with `ARC pass`) is not a problem; `ARC fail` remains visible.
 
+When the receiver reports the recipient domain (`envelope_to`, e.g. Microsoft), it is shown with the problem source and in the diagnosis. From it Lighthouse recognizes a **recipient relay**: the report shows that the same recipient domain got the mail directly with a DMARC pass, and the failure then comes from an IP of the mailbox provider, with the envelope sender unchanged and no foreign DKIM signature — typical for a security filter that hands the mail in a second time at the recipient. This cannot be fixed in DNS; the diagnosis names the recipients to clarify it with before a stricter policy. With “Hide mail noise” these records count as noise. Reports cached before this version carry the recipient domain only after they are read again: after the update Lighthouse offers once to read the report mails from the mailbox again; the cache is kept. Imported files have to be imported again.
+
 ![Diagnosis dialog explaining why a source failed DMARC](docs/screenshots/en/diagnosis.png)
 
 ### Source map
@@ -119,7 +121,7 @@ When `rua=` or `ruf=` points to an address in a foreign domain, the DNS check al
 
 Reviews the last 30 days of a domain, recommends the next step towards `p=reject`, simulates policy variants, and lays out the staging plan with ready-to-copy records:
 
-The staging plan follows RFC 9989: `none` → `quarantine;t=y` → `quarantine` → `reject;t=y` → `reject`. The what-if simulator estimates “what happens with `p=reject`?”, strict DKIM alignment, and `sp=reject`, including which legitimate sources would be affected and how much risk remains after fixing the top senders first. The historical `pct=` tag is still read from existing records, but the DMARC record wizard warns when it is used to build a new one — use `t=y` for a test rollout stage instead.
+The staging plan follows RFC 9989: `none` → `quarantine;t=y` → `quarantine` → `reject;t=y` → `reject`. The what-if simulator estimates “what happens with `p=reject`?”, strict DKIM alignment, and `sp=reject`, including which legitimate sources would be affected and how much risk remains after fixing the top senders first. Recipient relays are not part of the risk share and hold up no step; the assistant shows their share separately and names the recipients to clarify with before the step whether mail still arrives there. The historical `pct=` tag is still read from existing records, but the DMARC record wizard warns when it is used to build a new one — use `t=y` for a test rollout stage instead.
 
 ![Policy rollout assistant with recommendation and staging plan](docs/screenshots/en/rollout.png)
 
@@ -173,7 +175,7 @@ A retired key drops out of the check on its own once it no longer appears with a
 | **Tables**                  | Organizations, source IPs, From domains, individual reports + record details; click a row to filter; fast indexed text search (`Ctrl+F` / `/`), sortable columns, keyboard navigation, and virtualized long tables               |
 | **IP enrichment**           | Reverse DNS, identified sending service (ESP, mailbox provider, SaaS, gateway, hosting), cloud IP ranges (AWS/Google/Cloudflare), GeoIP (GeoLite2 offline + optional online fallback), DNSBL/DNSWL for report IPs and MX servers, on-demand RDAP/WHOIS         |
 | **New source IPs**          | First-observed IPs grouped by network and From domain; PTR is IP metadata, not a sender. Mark individual IPs as seen or save confirmed providers as sending services                                                              |
-| **Failure categories**      | Problem sources name delivered DMARC failures per source IP and From domain: forwarding, third party, configuration, own sender, or no auth at all                                                                                |
+| **Failure categories**      | Problem sources name delivered DMARC failures per source IP and From domain, with recipient domains from the report: forwarding, recipient relay, third party, configuration, own sender, or no auth                              |
 | **Diagnosis & source assessment** | Per problem source, a plain-language verdict, detected sender, raw SPF/DKIM results with alignment, and a concrete recommendation; new-source details also summarize DMARC, disposition, and auth outcomes by message count — derived from report data, no AI |
 | **Policy rollout**          | Recommends the next step (`none` → `quarantine;t=y` → `quarantine` → `reject;t=y` → `reject`, RFC 9989) with thresholds, open items, and a staging plan of ready-to-copy records                                                 |
 | **What-if simulation**      | Dashboard-level simulation for one domain (`p=reject`, strict DKIM, `sp=reject`): KPIs, charts, tables, dispositions, and problem sources are recalculated from simulated local report data                                      |

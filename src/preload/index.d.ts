@@ -45,6 +45,8 @@ interface DmarcLighthouseApi {
   fetchSaved: (accountId?: string | null) => Promise<AnalyzeResult>
   loadCache: (accountId?: string | null) => Promise<AnalyzeResult | null>
   clearCache: (accountId?: string | null) => Promise<{ ok: boolean; message: string }>
+  rereadOfferOpen: () => Promise<boolean>
+  answerRereadOffer: (accept: boolean) => Promise<void>
   resetKnownSources: (accountId?: string | null) => Promise<{ ok: boolean; message: string }>
   acknowledgePendingSources: (ips?: string[], accountId?: string | null) => Promise<void>
   resolveIps: (ips: string[]) => Promise<IpInfo[]>

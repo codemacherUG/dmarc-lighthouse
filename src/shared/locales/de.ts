@@ -67,6 +67,8 @@ export const de = {
   'rollout.verdict.ready': 'Bereit für {stage}',
   'rollout.verdict.readyBody':
     'Die Datenlage trägt den Schritt. Record setzen, danach die Reports der nächsten zwei Wochen beobachten.',
+  'rollout.verdict.readyRelayBody':
+    'Die Datenlage trägt den Schritt. Vorher mit den unten genannten Empfängern klären, ob Mails dort trotz DMARC-Fail auf dem internen Weg ankommen. Danach Record setzen und die Reports der nächsten zwei Wochen beobachten.',
   'rollout.verdict.blocked': 'Noch nicht bereit für {stage}',
   'rollout.verdict.blockedBody':
     'Erst die offenen Punkte klären, sonst verlieren legitime Absender ihre Zustellung.',
@@ -76,11 +78,14 @@ export const de = {
   'rollout.metric.messages': 'Nachrichten',
   'rollout.metric.healthRate': 'Gesundheitsrate',
   'rollout.metric.riskRate': 'Risiko-Anteil',
+  'rollout.metric.relay': 'Empfänger-Relay',
   'rollout.metric.spoof': 'Ohne Auth',
   'rollout.metric.days': 'Tage Daten',
   'rollout.metric.orgs': 'Reporter',
   'rollout.metricHint.riskRate':
     'Anteil zugestellter Fails von Absendern, die legitim aussehen (Weiterleitung, Fremddienst, Konfiguration). Diese Mails verliert eine strengere Policy.',
+  'rollout.metricHint.relay':
+    'Anteil zugestellter Fails auf einem zweiten, internen Weg beim Empfänger, nachdem die Mail dort direkt mit DMARC-Pass ankam. Zählt nicht zum Risiko-Anteil, weil es sich im DNS der Domain nicht beheben lässt.',
   'rollout.metricHint.spoof':
     'Zugestellte Fails ganz ohne Authentifizierung — die soll eine strengere Policy stoppen.',
   'rollout.blockers': 'Offene Punkte',
@@ -95,6 +100,10 @@ export const de = {
   'rollout.blocker.dkimMissing': 'Mindestens ein DKIM-Selektor aus den Reports fehlt im DNS.',
   'rollout.sources': 'Diese Absender zuerst klären',
   'rollout.sourceMeta': '{count} Msgs · From {from}',
+  'rollout.relay.title': 'Vorher mit diesen Empfängern klären',
+  'rollout.relay.body':
+    '{count} Nachrichten ({rate} %) kamen bei diesen Empfängern direkt mit DMARC-Pass an und fielen danach auf einem internen Weg durch, etwa über einen Sicherheitsfilter. Das zählt nicht zum Risiko-Anteil und hält den Schritt nicht auf. Ob solche Mails unter einer strengeren Policy weiter ankommen, zeigt nur der Empfänger, z. B. anhand der Header einer dort empfangenen Mail.',
+  'rollout.relay.recipientMeta': '{count} Msgs',
   'rollout.whatIf.title': 'What-if-Simulator',
   'rollout.whatIf.hint':
     'Schätzt, welche heute zugestellten legitimen Nachrichten bei strengeren Regeln betroffen wären.',
@@ -270,6 +279,15 @@ export const de = {
   'import.targetLocal': 'Lokaler Import-Speicher (kontoübergreifend)',
   'import.targetCancel': 'Abbrechen',
   'import.targetConfirm': 'Importieren',
+  'reread.title': 'Reports neu einlesen?',
+  'reread.body':
+    'Diese Version wertet die Empfängerdomain aus, die manche Empfänger (z. B. Microsoft) in ihren Reports nennen. Den bereits gespeicherten Reports fehlt diese Angabe. Lighthouse kann die Report-Mails einmalig neu aus dem Postfach einlesen. Gespeicherte Reports und Einstellungen bleiben erhalten; je nach Postfach dauert das einige Minuten.',
+  'reread.bodyOthers':
+    'Das aktive Konto wird sofort eingelesen, die übrigen Konten bei ihrem nächsten Abruf.',
+  'reread.accept': 'Jetzt neu einlesen',
+  'reread.decline': 'Nicht neu einlesen',
+  'reread.later': 'Später entscheiden',
+  'reread.queued': 'Die Reports werden beim nächsten Abruf neu eingelesen.',
   'filter.range': 'Zeitraum',
   'filter.rangeAll': 'Gesamt',
   'filter.range7': 'Letzte 7 Tage',
@@ -300,7 +318,7 @@ export const de = {
   'filter.removeChip': 'Filter entfernen',
   'filter.hideMailboxNoise': 'Mail-Rauschen ausblenden',
   'filter.hideMailboxNoiseHint':
-    'Blendet Weiterleitungs- und Report-Echo von Gmail, Outlook, Yahoo und iCloud aus (Mailbox-IP mit DMARC-Pass-Muster oder bestätigter Weiterleitung, z. B. ARC pass) sowie konfigurierte Empfänger-Sicherheitsfilter (PTR-Domain). Echte Absender bleiben sichtbar.',
+    'Blendet Weiterleitungs- und Report-Echo von Gmail, Outlook, Yahoo und iCloud aus (Mailbox-IP mit DMARC-Pass-Muster, bestätigter Weiterleitung, z. B. ARC pass, oder erkanntem Empfänger-Relay) sowie konfigurierte Empfänger-Sicherheitsfilter (PTR-Domain). Echte Absender bleiben sichtbar.',
   'filter.hideMailboxNoiseHintLabel': 'Was ist Mail-Rauschen?',
   'filter.reset': 'Zurücksetzen',
   'filter.resetTitle': 'Alle Filter zurücksetzen',
@@ -564,7 +582,7 @@ export const de = {
   'settings.mailboxNoiseApple': 'iCloud',
   'settings.mailboxNoiseOther': 'Weitere Mailbox-Anbieter (Zoho, Proton, GMX, …)',
   'settings.mailboxNoiseHint':
-    'Auf deren IPs: SPF fail, DKIM pass, DMARC pass oder ein vom Empfänger bestätigter Weiterleitungsfehler (z. B. local_policy mit ARC pass). Wirkt nur, wenn „Mail-Rauschen ausblenden“ an ist.',
+    'Auf deren IPs: SPF fail, DKIM pass, DMARC pass, ein vom Empfänger bestätigter Weiterleitungsfehler (z. B. local_policy mit ARC pass) oder ein Empfänger-Relay (dieselbe Empfängerdomain hat die Mail laut Report auch direkt und mit DMARC-Pass erhalten). Wirkt nur, wenn „Mail-Rauschen ausblenden“ an ist.',
   'settings.scannerNoisePlaceholder': 'cloud-sec-av.com',
   'settings.scannerNoiseHint':
     'PTR-Domains oder einzelne IPs von Empfänger-Sicherheitsfiltern und -Scannern: nicht in den Problemquellen, und mit „Mail-Rauschen ausblenden“ auch nicht in den Kennzahlen. Eine Domain oder IP pro Zeile. Optional /regex/i. Leer = keine. Vorgabe: Check Point Harmony, INKY, Proofpoint, Cloudflare und Perception Point. In der IP-Liste per Rechtsklick übernehmbar.',
@@ -799,6 +817,7 @@ export const de = {
   'problems.cat.ownSender': 'SPF-Netz · DMARC-Fail',
   'problems.cat.misaligned': 'Auth pass · nicht aligned',
   'problems.cat.unauthenticated': 'Ohne Auth',
+  'problems.cat.recipientRelay': 'Empfänger-Relay',
   'problems.catHint.forwarder':
     'Der Report nennt eine mögliche Weiterleitung (forwarded, mailing_list, trusted_forwarder). Prüfen, ob für diese Domain eine erwartete Weiterleitungsroute existiert.',
   'problems.catHint.thirdParty':
@@ -811,6 +830,10 @@ export const de = {
     'Der Empfänger meldet mindestens eine erfolgreiche SPF- oder DKIM-Authentifizierung, aber nicht für eine Domain, die zur sichtbaren From-Domain ausgerichtet ist. Return-Path oder DKIM-Domain ausrichten.',
   'problems.catHint.unauthenticated':
     'Weder DKIM noch SPF liefern eine belastbar authentifizierte Domain. Das kann Spoofing, ein unerwünschter Client oder eine Fehlkonfiguration sein und muss geprüft werden.',
+  'problems.catHint.recipientRelay':
+    'Laut Report hat dieselbe Empfängerdomain Mail dieser From-Domain auch direkt und mit DMARC-Pass erhalten. Dieser Fehlschlag kommt von einer IP des Mailbox-Anbieters, mit unverändertem Envelope-Absender und ohne fremde DKIM-Signatur. Das passt zu einem Sicherheitsfilter beim Empfänger, der die Mail ein zweites Mal einliefert. Per DNS beim Absender nicht behebbar.',
+  'problems.recipients': 'An: {list}',
+  'problems.recipientsHint': 'Empfängerdomains laut Report (envelope_to), mit Nachrichtenanzahl:',
   'problems.diagnoseHint': 'Warum ist das fehlgeschlagen?',
   'problems.ignore': 'Als Fehlerkennung ausblenden',
   'problems.ignoreConfirm':
@@ -830,6 +853,7 @@ export const de = {
   'diagnosis.verdict.possiblyLegit': 'Herkunft und Freigabe unklar',
   'diagnosis.verdict.suspicious': 'Keine SPF/DKIM-Autorisierung erkennbar',
   'diagnosis.verdict.forwarded': 'Hinweis auf Weiterleitung',
+  'diagnosis.verdict.recipientRelay': 'Relay beim Empfänger',
   'diagnosis.verdictHint.likelyLegit':
     'Die IP liegt in einem geladenen SPF-Netz, und die Infrastruktur wurde einem bekannten Dienst zugeordnet. Das sind technische Indizien, aber kein Beleg, dass diese konkrete Nachricht, das verwendete Konto oder der Client für den Versand freigegeben war. Dienst, Mandant/Konto, Client und Versandzweck prüfen.',
   'diagnosis.verdictHint.possiblyLegit':
@@ -838,7 +862,10 @@ export const de = {
     'Für die sichtbare From-Domain ist keine belastbare SPF- oder DKIM-Autorisierung erkennbar. Das passt zu Spoofing, kann aber auch durch ein unerwünschtes Konto/einen Client oder eine Fehlkonfiguration entstehen. Quelle und Zugänge prüfen.',
   'diagnosis.verdictHint.forwarded':
     'Der Empfängerreport nennt einen Weiterleitungsgrund (z. B. Mailingliste oder trusted_forwarder). Das kann die Authentifizierungsabweichung erklären, beweist aber keine erwartete Weiterleitung. Route und Empfänger prüfen.',
+  'diagnosis.verdictHint.recipientRelay':
+    'Im selben Report hat dieselbe Empfängerdomain Mail dieser From-Domain von einer anderen IP mit DMARC-Pass erhalten. Die hier gezählten Nachrichten kommen von einer IP des Mailbox-Anbieters, mit unverändertem Envelope-Absender und ohne fremde DKIM-Signatur. Das spricht für eine zweite Prüfung innerhalb der Empfänger-Infrastruktur, etwa durch einen Sicherheitsfilter, der die Mail verändert und zurückgibt. Belegt ist damit die direkte Zustellung, nicht, wie der Empfänger die zweite Prüfung behandelt.',
   'diagnosis.section.sender': 'Technische Zuordnung',
+  'diagnosis.section.recipients': 'Empfänger laut Report',
   'diagnosis.section.auth': 'SPF & DKIM',
   'diagnosis.section.recommendation': 'Empfehlung',
   'diagnosis.senderNone': 'Konnte anhand von PTR/ASN nicht identifiziert werden.',
@@ -875,6 +902,8 @@ export const de = {
     'Den Dienst nicht vorschnell zu SPF hinzufügen. Zuerst Dienst, Konto/Client und Freigabe für {domain} prüfen; nur bei bestätigter Freigabe SPF oder DKIM konfigurieren.',
   'diagnosis.action.reviewForwarder':
     'Prüfen, ob eine erwartete Weiterleitung oder Mailingliste existiert. Ohne bestätigte Route die Quelle weiter untersuchen.',
+  'diagnosis.action.clarifyWithRecipient':
+    'Für {domain} ist keine DNS-Änderung nötig. Vor einer strengeren DMARC-Policy mit den genannten Empfängern klären, ob Mails auf diesem internen Weg trotz DMARC-Fail zugestellt werden, z. B. anhand der Header einer dort empfangenen Mail.',
   'diagnosis.action.investigateSpoof':
     'Quelle, Konto/Client und Anmeldeprotokolle für {domain} untersuchen. Bei fehlender Freigabe Zugang sperren und möglichen Missbrauch behandeln.',
   'diagnosis.action.reviewAuthResults':
@@ -1249,6 +1278,8 @@ export const de = {
     'Fremddienste ohne Alignment: {count} (z. B. {ip}) — SPF/DKIM beim Dienstleister nachziehen.',
   'pdf.finding.broken':
     'Eigene Quellen mit fehlerhafter Authentifizierung: {count} — Signatur oder Alignment prüfen.',
+  'pdf.finding.recipientRelay':
+    'Empfänger-Relays: {count} zugestellte Fails entstehen bei einer zweiten Prüfung beim Empfänger ({recipients}) — per DNS nicht behebbar, vor einer strengeren Policy mit dem Empfänger klären.',
   'pdf.finding.policyNone':
     'Noch im Monitoring (p=none): {domains} — nächster Rollout-Schritt möglich.',
   'pdf.finding.policyEnforced': 'Domains mit quarantine oder reject: {count}.',

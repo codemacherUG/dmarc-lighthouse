@@ -59,6 +59,9 @@ const api = {
     ipcRenderer.invoke('cache:load', accountId ?? null),
   clearCache: (accountId?: string | null): Promise<{ ok: boolean; message: string }> =>
     ipcRenderer.invoke('cache:clear', accountId ?? null),
+  rereadOfferOpen: (): Promise<boolean> => ipcRenderer.invoke('cache:rereadOffer'),
+  answerRereadOffer: (accept: boolean): Promise<void> =>
+    ipcRenderer.invoke('cache:answerRereadOffer', accept),
   resetKnownSources: (accountId?: string | null): Promise<{ ok: boolean; message: string }> =>
     ipcRenderer.invoke('cache:resetKnownSources', accountId ?? null),
   acknowledgePendingSources: (ips?: string[], accountId?: string | null): Promise<void> =>
