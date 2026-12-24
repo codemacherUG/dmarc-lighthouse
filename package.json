@@ -90,7 +90,8 @@
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.8"
     },
-    "tar": "$tar"
+    "tar": "$tar",
+    "domutils": "^4.1.0"
   },
   "allowScripts": {
     "electron": true
